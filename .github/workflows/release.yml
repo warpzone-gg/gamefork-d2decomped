@@ -10,6 +10,15 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Build only this platform (linux, windows, macos, android); empty: all"
+        type: string
+        default: ""
+      macos_runner:
+        description: "The macOS runner image (arm64)"
+        type: string
+        default: macos-15
 
 permissions:
   contents: read
@@ -32,10 +41,11 @@ jobs:
     runs-on: ubuntu-24.04
     # Debian 12: glibc 2.36, the oldest the package is built against.
     container: debian:12
+    if: ${{ !inputs.only || inputs.only == 'linux' || inputs.only == 'windows' }}
     strategy:
       fail-fast: false
       matrix:
-        platform: [linux, windows]
+        platform: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["linux", "windows"]') }}
     timeout-minutes: 150
     steps:
       - name: Packages
@@ -94,7 +104,9 @@ jobs:
 
   macos:
     name: macOS (Apple Silicon)
-    runs-on: macos-15
+    if: ${{ !inputs.only || inputs.only == 'macos' }}
+    # Apple Silicon runners are sometimes not acquired for want of capacity: re-run the job.
+    runs-on: ${{ inputs.macos_runner || 'macos-15' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
@@ -132,6 +144,7 @@ jobs:
 
   android:
     name: Android (arm64)
+    if: ${{ !inputs.only || inputs.only == 'android' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
