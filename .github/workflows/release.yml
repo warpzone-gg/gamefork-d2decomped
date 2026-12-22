@@ -59,12 +59,12 @@ jobs:
           fetch-depth: 0          # git describe: the tag is the version
           persist-credentials: false
 
-      - uses: actions/setup-python@v5   # the tests want 3.12+; Debian 12 has 3.11
-        with:
-          python-version: "3.13"
-
       - name: Toolchains
         run: |
+          # The tests want Python 3.12+ (Debian 12 has 3.11): a standalone build through uv.
+          curl -fsSL https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
+          uv python install 3.13
+          echo "PYTHON=$(uv python find 3.13)" >> "$GITHUB_ENV"
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           mkdir -p .tools
           ln -s /usr/lib/llvm-$LLVM_MAJOR .tools/llvm
@@ -84,7 +84,7 @@ jobs:
         run: scripts/build-deps.sh ${{ matrix.platform }}
 
       - name: Build and test
-        run: PYTHON="$pythonLocation/bin/python3" CTEST_ARGS="--repeat until-pass:2" scripts/build-release.sh ${{ matrix.platform }}
+        run: CTEST_ARGS="--repeat until-pass:2" scripts/build-release.sh ${{ matrix.platform }}
 
       - uses: actions/upload-artifact@v4
         with:
