@@ -59,6 +59,10 @@ jobs:
           fetch-depth: 0          # git describe: the tag is the version
           persist-credentials: false
 
+      - uses: actions/setup-python@v5   # the tests want 3.12+; Debian 12 has 3.11
+        with:
+          python-version: "3.13"
+
       - name: Toolchains
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -80,7 +84,7 @@ jobs:
         run: scripts/build-deps.sh ${{ matrix.platform }}
 
       - name: Build and test
-        run: CTEST_ARGS="--repeat until-pass:2" scripts/build-release.sh ${{ matrix.platform }}
+        run: PYTHON="$pythonLocation/bin/python3" CTEST_ARGS="--repeat until-pass:2" scripts/build-release.sh ${{ matrix.platform }}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -165,7 +169,9 @@ jobs:
           elif [ "${{ startsWith(github.ref, 'refs/tags/') }}" = true ]; then
             echo "no release key: a release APK must be signed with it" >&2; exit 1
           fi
-          ANDROID_SDK="$ANDROID_HOME" ANDROID_NDK="$ANDROID_HOME/ndk/28.2.13676358" scripts/build-android.sh
+          ANDROID_SDK="$ANDROID_HOME" ANDROID_NDK="$ANDROID_HOME/ndk/28.2.13676358" \
+            ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.1" ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar" \
+            scripts/build-android.sh
           rm -f "$RUNNER_TEMP/release.p12"
 
       - uses: actions/upload-artifact@v4

@@ -9,7 +9,8 @@
 #   scripts/build-release.sh <platform>   → build-<platform>/d2d-<ver>-*.{tar.gz,zip}
 # The version is `git describe --match v0.0.*`: only a tag's own build
 # reports crashes. Fault reports go to the Warpzone server named by
-# WARPZONE_DEFAULT_SERVER (default https://warpzone.gg). TESTS=0 skips ctest.
+# WARPZONE_DEFAULT_SERVER (default https://warpzone.gg). TESTS=0 skips ctest;
+# the tests want Python 3.12+ (PYTHON=<python3>).
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PLAT=${1:?linux, windows or macos}
@@ -64,7 +65,7 @@ esac
     -DCMAKE_PREFIX_PATH="$PREFIX" -DOPENAL_INCLUDE_DIR="$PREFIX/include" \
     -DD2COUCH_QT_LAUNCHER=OFF -DD2COUCH_SENTRY_BACKEND=none -DD2D_BUNDLED_STORMLIB=ON -DSTORM_SKIP_INSTALL=ON \
     -DD2COUCH_WARPZONE_SERVER="$WARPZONE_DEFAULT_SERVER" -DD2COUCH_LIBWARPZONE_DIR="$DEPS/libwarpzone" \
-    -DD2COUCH_BUNDLE_DIR="$B/bundle" "$@"
+    -DD2COUCH_BUNDLE_DIR="$B/bundle" ${PYTHON:+-DPython3_EXECUTABLE="$PYTHON"} "$@"
 "$CMAKE" --build "$B" -j "$JOBS"
 if [ "$TESTS" = 1 ]; then
     "$CMAKE_BIN/ctest" --test-dir "$B" --output-on-failure -j "$JOBS" ${CTEST_ARGS:-}

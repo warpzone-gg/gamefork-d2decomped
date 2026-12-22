@@ -7,8 +7,9 @@
 # and our StartActivity copies the game files in (apps/d2d/android/couch).
 # Toolchain in .tools/android (scripts/README.md): sdk/ndk/<NDK 27+>,
 # sdk/build-tools/<35+>, sdk/platforms/android-35, jdk/; or ANDROID_SDK,
-# ANDROID_NDK and JAVA_HOME. SDL3 3.4.16 and OpenAL Soft 1.25.2 (the versions
-# and SHA-256 of tools/porter.sh) are built once into .state/deps/android/.
+# ANDROID_NDK, ANDROID_BUILD_TOOLS, ANDROID_JAR and JAVA_HOME. SDL3 3.4.16
+# and OpenAL Soft 1.25.2 (the versions and SHA-256 of tools/porter.sh) are
+# built once into .state/deps/android/.
 # Signed with the release key: ANDROID_KEYSTORE (a PKCS12 file, alias
 # diablo2-couch) and ANDROID_KEYSTORE_PASSWORD, else .state/android/release.p12
 # (made on the first local build). Android updates an app only with the same
@@ -19,8 +20,8 @@ JOBS=${JOBS:-2}
 CMAKE=${CMAKE:-$ROOT/.tools/cmake/bin/cmake}
 SDK=${ANDROID_SDK:-$ROOT/.tools/android/sdk}
 NDK=${ANDROID_NDK:-$(ls -d "$SDK"/ndk/* | sort -V | tail -1)}
-TOOLS=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
-ANDROID_JAR=$(ls -d "$SDK"/platforms/* | sort -V | tail -1)/android.jar
+TOOLS=${ANDROID_BUILD_TOOLS:-$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)}
+ANDROID_JAR=${ANDROID_JAR:-$(ls -d "$SDK"/platforms/* | sort -V | tail -1)/android.jar}
 JAVA_HOME=${JAVA_HOME:-$ROOT/.tools/android/jdk}; export JAVA_HOME
 PATH="$JAVA_HOME/bin:$ROOT/.tools/bin:$PATH"
 DEPS="$ROOT/.state/deps/android"
@@ -44,9 +45,10 @@ fetch() {   # name url sha256 → $SRC/name
 }
 
 "$ROOT/scripts/libwarpzone.sh" aarch64-linux-android "$DEPS/libwarpzone"
+# SDL's sources also bring its Java side (android-project), needed for every APK.
+fetch sdl3 https://github.com/libsdl-org/SDL/releases/download/release-3.4.16/SDL3-3.4.16.tar.gz \
+    7322236cd12090c3eb40b9728be4d49c76f66ad17d04369584d4ecad5cf77c68
 if [ ! -f "$PREFIX/lib/libSDL3.so" ]; then
-    fetch sdl3 https://github.com/libsdl-org/SDL/releases/download/release-3.4.16/SDL3-3.4.16.tar.gz \
-        7322236cd12090c3eb40b9728be4d49c76f66ad17d04369584d4ecad5cf77c68
     # shellcheck disable=SC2086
     "$CMAKE" -S "$SRC/sdl3" -B "$DEPS/sdl3-build" -G Ninja -DCMAKE_BUILD_TYPE=Release $NDK_ARGS \
         -DCMAKE_INSTALL_PREFIX="$PREFIX" -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
