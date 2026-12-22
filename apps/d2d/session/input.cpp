@@ -661,6 +661,8 @@ auto ClientSession::coop_pad(int seat, const pad::Sample& sample, float seconds)
 // for a name a player in the game or a save on disk has (char-create's).
 auto ClientSession::coop_choose(int seat, const RosterChoice& choice) -> bool {
         if (!scene) return false;
+        // Fork: LAN joiners (an online room's) may have filled the game meanwhile; the seat keeps choosing.
+        if (world.players.size() >= 4) { d2d::log::info("co-op seat {}: the game is full", seat); return false; }
         const auto& lead = world.lead().character.header;
         if (choice.save >= 0) {
             coop_join(seat, character_of_save(*scene, std::size_t(choice.save)));

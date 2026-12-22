@@ -1,0 +1,290 @@
+# Diablo 2 Couch — the Warpzone descriptor (hosted releases on warpzone.gg).
+# Sent with each release by .github/workflows/release.yml (wz publish --descriptor).
+id = "diablo2-couch"
+name = "Diablo 2 Couch"
+steamgriddb = 37743
+tagline = "Diablo II: Lord of Destruction for up to four players on one screen — one sofa, one hero each."
+description = """
+Couch co-op for Diablo II, built on D2Decomp, an open reimplementation of the engine: one shared camera, one controller and one hero per player, Acts I to V.
+
+A preview: up to four controllers, a co-op lobby where each player picks their own hero, everyone's own inventory, stash and merchants while the others keep playing, and ghosts the party can resurrect. On a Steam Deck, co-op uses external controllers."""
+accent = "#a16207"
+motif = "ruins"
+tier = 2
+local_players = 4
+status = "preview"
+requires = "your own Diablo II: Lord of Destruction (classic, not Resurrected)"
+
+[install]
+hosted = true
+prerelease = true
+# CPack names (apps/couch_warpzone.cmake), one top-level folder of the same name.
+# Android: the APK of scripts/build-android.sh (the launcher installs it; exec names its package).
+assets = { linux = "d2d-*-Linux-x86_64.tar.gz", deck = "d2d-*-Linux-x86_64.tar.gz", windows = "d2d-*-Windows-AMD64.zip", macos = "d2d-*-macOS-arm64.tar.gz", android = "d2d-*-android.apk" }
+
+[launch]
+exec = { linux = "d2d-*-Linux-x86_64/d2d", deck = "d2d-*-Linux-x86_64/d2d", windows = "d2d-*-Windows-AMD64/d2d.exe", macos = "d2d-*-macOS-arm64/d2d", android = "gg.warpzone.diablo2_couch" }
+# Online co-op (docs/WARPZONE.md "Online co-op"): the host plays upstream's LAN host and a
+# Warpzone room; a joiner plays that game through the room (couch_online.hpp).
+join = ["--warpzone-join", "{room}"]
+host = ["--warpzone-host"]
+
+[rooms]
+max_players = 4
+
+[[data]]
+id = "d2lod"
+label = "Diablo II + Lord of Destruction (classic) game folder"
+description = "The folder of your installed classic Diablo II with the expansion (it contains d2exp.mpq). Resurrected does not work. Version 1.14d, or any version with LODPatch_114d.exe in the same folder."
+files = ["./d2exp.mpq"]
+# What d2d reads (Warpzone 0.3.28+, sending to other devices): the MPQs, the
+# 1.14d patch installer, and Game.exe / D2Client.dll for the version check and
+# --join's tables. No other DLLs or tools, no PLAYD2/SETUP.MPQ: ~1 GB instead of the
+# whole folder.
+copy = ["d2*.mpq", "patch_d2.mpq", "Game.exe", "D2Client.dll", "LODPatch_114d.exe"]
+gog = ["Diablo II"]
+import_args = ["--data", "{path}"]
+buy = [{ label = "Blizzard shop", url = "https://shop.battle.net/" }]
+
+# Data mods from the Warpzone mod archive (docs/WARPZONE.md "Mods"): the launcher unpacks
+# each into files/, d2d loads the active set (active.lock.json) in its order above the
+# 1.14d patch. A mod is .mpq files and/or loose files under data/ (game.exe's -direct -txt
+# layout). No code: PlugY-style DLLs and game.exe hooks cannot load in d2d.
+[mods]
+categories = [
+  { id = "data", label = "Game data", description = "Changed .txt tables and strings: items, drops, monsters, skills, cube recipes, stash and belt sizes." },
+  { id = "graphics", label = "Graphics and sound", description = "Replaced sprites, palettes, fonts and sounds." },
+  { id = "overhaul", label = "Overhauls", description = "Large mods that change much of the game. Use them with heroes made for them." },
+]
+max_size_mb = 500
+contains_code = false
+install = "extract"
+# d2d reads <home>/mods/diablo2-couch/active.lock.json itself (Warpzone 0.3.39+): mods show as usable.
+loads_active = true
+
+[features]
+singleplayer = true
+local_players = 4
+local_modes = ["shared", "split"]
+online_players = 4
+input = ["keyboard", "mouse", "controller", "touch"]
+offline = true
+# The Warpzone baseline (docs/WARPZONE.md): accounts per controller, saves and
+# settings in each player's account, warp mode and menu, glyphs, the launcher's
+# display and volume, a lost controller pauses (no AI takeover: D2 has no bots).
+resilient = true
+glyphs = true
+accounts_per_seat = true
+sync = ["settings", "progress", "saves"]
+warp = true
+common_settings = true
+coop_campaign = "stock"
+platforms_equal = true
+translations = ["en", "de", "fr", "es", "zh-Hans", "ru"]
+# Compatibility matrix review 2026-11-09 (ROADMAP "Warpzone matrix gaps"): planned
+# features are false until built; the ones that do not fit the game are "n/a".
+bots = "n/a"
+online_native = "n/a"
+archon = "n/a"
+ladder = "n/a"
+leaderboards = "n/a"
+bot_training = "n/a"
+warp_online = false
+view_toggle = true
+mods = true
+achievements = true
+friends = true
+spectators = true
+replays = false
+replay_resume = false
+
+[features.unsupported_reason]
+replays = "Diablo II is not deterministic, so games cannot be replayed."
+replay_resume = "No replays: Diablo II is not deterministic."
+
+# Kit achievements (components/couch/achievements.hpp is what earns them; test_couch_achievements
+# keeps the two lists equal). Each player earns them on their own account, offline too.
+
+[[achievements]]
+id = "first-quest"
+points = 5
+scope = "player"
+icon = "d2d-*/art/first-quest.png"
+name = { en = "First Errand", de = "Erster Auftrag", fr = "Première mission", es = "Primer encargo", zh-Hans = "第一份差事", ru = "Первое поручение" }
+description = { en = "Complete the first quest of Act I.", de = "Schließe den ersten Auftrag von Akt I ab.", fr = "Accomplis la première quête de l'acte I.", es = "Completa la primera misión del acto I.", zh-Hans = "完成第一幕的第一个任务。", ru = "Выполните первое задание акта I." }
+
+[[achievements]]
+id = "act1-normal"
+points = 10
+scope = "player"
+icon = "d2d-*/art/act1-normal.png"
+name = { en = "Act I Cleared", de = "Akt I geschafft", fr = "Acte I terminé", es = "Acto I superado", zh-Hans = "第一幕通关", ru = "Акт I пройден" }
+description = { en = "Defeat the last boss of Act I on Normal.", de = "Besiege den letzten Boss von Akt I auf Normal.", fr = "Vaincs le dernier boss de l'acte I en Normal.", es = "Derrota al último jefe del acto I en Normal.", zh-Hans = "在普通难度击败第一幕的最终首领。", ru = "Победите последнего босса акта I на обычной сложности." }
+
+[[achievements]]
+id = "act2-normal"
+points = 10
+scope = "player"
+icon = "d2d-*/art/act2-normal.png"
+name = { en = "Act II Cleared", de = "Akt II geschafft", fr = "Acte II terminé", es = "Acto II superado", zh-Hans = "第二幕通关", ru = "Акт II пройден" }
+description = { en = "Defeat the last boss of Act II on Normal.", de = "Besiege den letzten Boss von Akt II auf Normal.", fr = "Vaincs le dernier boss de l'acte II en Normal.", es = "Derrota al último jefe del acto II en Normal.", zh-Hans = "在普通难度击败第二幕的最终首领。", ru = "Победите последнего босса акта II на обычной сложности." }
+
+[[achievements]]
+id = "act3-normal"
+points = 10
+scope = "player"
+icon = "d2d-*/art/act3-normal.png"
+name = { en = "Act III Cleared", de = "Akt III geschafft", fr = "Acte III terminé", es = "Acto III superado", zh-Hans = "第三幕通关", ru = "Акт III пройден" }
+description = { en = "Defeat the last boss of Act III on Normal.", de = "Besiege den letzten Boss von Akt III auf Normal.", fr = "Vaincs le dernier boss de l'acte III en Normal.", es = "Derrota al último jefe del acto III en Normal.", zh-Hans = "在普通难度击败第三幕的最终首领。", ru = "Победите последнего босса акта III на обычной сложности." }
+
+[[achievements]]
+id = "act4-normal"
+points = 10
+scope = "player"
+icon = "d2d-*/art/act4-normal.png"
+name = { en = "Act IV Cleared", de = "Akt IV geschafft", fr = "Acte IV terminé", es = "Acto IV superado", zh-Hans = "第四幕通关", ru = "Акт IV пройден" }
+description = { en = "Defeat the last boss of Act IV on Normal.", de = "Besiege den letzten Boss von Akt IV auf Normal.", fr = "Vaincs le dernier boss de l'acte IV en Normal.", es = "Derrota al último jefe del acto IV en Normal.", zh-Hans = "在普通难度击败第四幕的最终首领。", ru = "Победите последнего босса акта IV на обычной сложности." }
+
+[[achievements]]
+id = "act5-normal"
+points = 20
+scope = "player"
+icon = "d2d-*/art/act5-normal.png"
+name = { en = "Normal Conquered", de = "Normal bezwungen", fr = "Normal conquis", es = "Normal conquistado", zh-Hans = "征服普通", ru = "Обычный покорён" }
+description = { en = "Defeat the last boss of Act V on Normal.", de = "Besiege den letzten Boss von Akt V auf Normal.", fr = "Vaincs le dernier boss de l'acte V en Normal.", es = "Derrota al último jefe del acto V en Normal.", zh-Hans = "在普通难度击败第五幕的最终首领。", ru = "Победите последнего босса акта V на обычной сложности." }
+
+[[achievements]]
+id = "act1-nightmare"
+points = 15
+scope = "player"
+icon = "d2d-*/art/act1-nightmare.png"
+name = { en = "Act I Cleared: Nightmare", de = "Akt I geschafft: Albtraum", fr = "Acte I terminé : Cauchemar", es = "Acto I superado: Pesadilla", zh-Hans = "第一幕通关：噩梦", ru = "Акт I пройден: Кошмар" }
+description = { en = "Defeat the last boss of Act I on Nightmare.", de = "Besiege den letzten Boss von Akt I auf Albtraum.", fr = "Vaincs le dernier boss de l'acte I en Cauchemar.", es = "Derrota al último jefe del acto I en Pesadilla.", zh-Hans = "在噩梦难度击败第一幕的最终首领。", ru = "Победите последнего босса акта I на сложности «Кошмар»." }
+
+[[achievements]]
+id = "act2-nightmare"
+points = 15
+scope = "player"
+icon = "d2d-*/art/act2-nightmare.png"
+name = { en = "Act II Cleared: Nightmare", de = "Akt II geschafft: Albtraum", fr = "Acte II terminé : Cauchemar", es = "Acto II superado: Pesadilla", zh-Hans = "第二幕通关：噩梦", ru = "Акт II пройден: Кошмар" }
+description = { en = "Defeat the last boss of Act II on Nightmare.", de = "Besiege den letzten Boss von Akt II auf Albtraum.", fr = "Vaincs le dernier boss de l'acte II en Cauchemar.", es = "Derrota al último jefe del acto II en Pesadilla.", zh-Hans = "在噩梦难度击败第二幕的最终首领。", ru = "Победите последнего босса акта II на сложности «Кошмар»." }
+
+[[achievements]]
+id = "act3-nightmare"
+points = 15
+scope = "player"
+icon = "d2d-*/art/act3-nightmare.png"
+name = { en = "Act III Cleared: Nightmare", de = "Akt III geschafft: Albtraum", fr = "Acte III terminé : Cauchemar", es = "Acto III superado: Pesadilla", zh-Hans = "第三幕通关：噩梦", ru = "Акт III пройден: Кошмар" }
+description = { en = "Defeat the last boss of Act III on Nightmare.", de = "Besiege den letzten Boss von Akt III auf Albtraum.", fr = "Vaincs le dernier boss de l'acte III en Cauchemar.", es = "Derrota al último jefe del acto III en Pesadilla.", zh-Hans = "在噩梦难度击败第三幕的最终首领。", ru = "Победите последнего босса акта III на сложности «Кошмар»." }
+
+[[achievements]]
+id = "act4-nightmare"
+points = 15
+scope = "player"
+icon = "d2d-*/art/act4-nightmare.png"
+name = { en = "Act IV Cleared: Nightmare", de = "Akt IV geschafft: Albtraum", fr = "Acte IV terminé : Cauchemar", es = "Acto IV superado: Pesadilla", zh-Hans = "第四幕通关：噩梦", ru = "Акт IV пройден: Кошмар" }
+description = { en = "Defeat the last boss of Act IV on Nightmare.", de = "Besiege den letzten Boss von Akt IV auf Albtraum.", fr = "Vaincs le dernier boss de l'acte IV en Cauchemar.", es = "Derrota al último jefe del acto IV en Pesadilla.", zh-Hans = "在噩梦难度击败第四幕的最终首领。", ru = "Победите последнего босса акта IV на сложности «Кошмар»." }
+
+[[achievements]]
+id = "act5-nightmare"
+points = 30
+scope = "player"
+icon = "d2d-*/art/act5-nightmare.png"
+name = { en = "Nightmare Conquered", de = "Albtraum bezwungen", fr = "Cauchemar conquis", es = "Pesadilla conquistada", zh-Hans = "征服噩梦", ru = "Кошмар покорён" }
+description = { en = "Defeat the last boss of Act V on Nightmare.", de = "Besiege den letzten Boss von Akt V auf Albtraum.", fr = "Vaincs le dernier boss de l'acte V en Cauchemar.", es = "Derrota al último jefe del acto V en Pesadilla.", zh-Hans = "在噩梦难度击败第五幕的最终首领。", ru = "Победите последнего босса акта V на сложности «Кошмар»." }
+
+[[achievements]]
+id = "act1-hell"
+points = 20
+scope = "player"
+icon = "d2d-*/art/act1-hell.png"
+name = { en = "Act I Cleared: Hell", de = "Akt I geschafft: Hölle", fr = "Acte I terminé : Enfer", es = "Acto I superado: Infierno", zh-Hans = "第一幕通关：地狱", ru = "Акт I пройден: Ад" }
+description = { en = "Defeat the last boss of Act I on Hell.", de = "Besiege den letzten Boss von Akt I auf Hölle.", fr = "Vaincs le dernier boss de l'acte I en Enfer.", es = "Derrota al último jefe del acto I en Infierno.", zh-Hans = "在地狱难度击败第一幕的最终首领。", ru = "Победите последнего босса акта I на сложности «Ад»." }
+
+[[achievements]]
+id = "act2-hell"
+points = 20
+scope = "player"
+icon = "d2d-*/art/act2-hell.png"
+name = { en = "Act II Cleared: Hell", de = "Akt II geschafft: Hölle", fr = "Acte II terminé : Enfer", es = "Acto II superado: Infierno", zh-Hans = "第二幕通关：地狱", ru = "Акт II пройден: Ад" }
+description = { en = "Defeat the last boss of Act II on Hell.", de = "Besiege den letzten Boss von Akt II auf Hölle.", fr = "Vaincs le dernier boss de l'acte II en Enfer.", es = "Derrota al último jefe del acto II en Infierno.", zh-Hans = "在地狱难度击败第二幕的最终首领。", ru = "Победите последнего босса акта II на сложности «Ад»." }
+
+[[achievements]]
+id = "act3-hell"
+points = 20
+scope = "player"
+icon = "d2d-*/art/act3-hell.png"
+name = { en = "Act III Cleared: Hell", de = "Akt III geschafft: Hölle", fr = "Acte III terminé : Enfer", es = "Acto III superado: Infierno", zh-Hans = "第三幕通关：地狱", ru = "Акт III пройден: Ад" }
+description = { en = "Defeat the last boss of Act III on Hell.", de = "Besiege den letzten Boss von Akt III auf Hölle.", fr = "Vaincs le dernier boss de l'acte III en Enfer.", es = "Derrota al último jefe del acto III en Infierno.", zh-Hans = "在地狱难度击败第三幕的最终首领。", ru = "Победите последнего босса акта III на сложности «Ад»." }
+
+[[achievements]]
+id = "act4-hell"
+points = 20
+scope = "player"
+icon = "d2d-*/art/act4-hell.png"
+name = { en = "Act IV Cleared: Hell", de = "Akt IV geschafft: Hölle", fr = "Acte IV terminé : Enfer", es = "Acto IV superado: Infierno", zh-Hans = "第四幕通关：地狱", ru = "Акт IV пройден: Ад" }
+description = { en = "Defeat the last boss of Act IV on Hell.", de = "Besiege den letzten Boss von Akt IV auf Hölle.", fr = "Vaincs le dernier boss de l'acte IV en Enfer.", es = "Derrota al último jefe del acto IV en Infierno.", zh-Hans = "在地狱难度击败第四幕的最终首领。", ru = "Победите последнего босса акта IV на сложности «Ад»." }
+
+[[achievements]]
+id = "act5-hell"
+points = 50
+scope = "player"
+icon = "d2d-*/art/act5-hell.png"
+name = { en = "Hell Conquered", de = "Hölle bezwungen", fr = "Enfer conquis", es = "Infierno conquistado", zh-Hans = "征服地狱", ru = "Ад покорён" }
+description = { en = "Defeat the last boss of Act V on Hell.", de = "Besiege den letzten Boss von Akt V auf Hölle.", fr = "Vaincs le dernier boss de l'acte V en Enfer.", es = "Derrota al último jefe del acto V en Infierno.", zh-Hans = "在地狱难度击败第五幕的最终首领。", ru = "Победите последнего босса акта V на сложности «Ад»." }
+
+[[achievements]]
+id = "level-10"
+points = 5
+scope = "player"
+icon = "d2d-*/art/level-10.png"
+name = { en = "Finding Your Feet", de = "Erste Schritte", fr = "Premiers pas", es = "Primeros pasos", zh-Hans = "初出茅庐", ru = "Первые шаги" }
+description = { en = "Reach character level 10.", de = "Erreiche Charakterstufe 10.", fr = "Atteins le niveau 10.", es = "Alcanza el nivel 10.", zh-Hans = "角色达到 10 级。", ru = "Достигните 10-го уровня персонажа." }
+
+[[achievements]]
+id = "level-25"
+points = 10
+scope = "player"
+icon = "d2d-*/art/level-25.png"
+name = { en = "Seasoned", de = "Erfahren", fr = "Aguerri", es = "Curtido", zh-Hans = "久经历练", ru = "Бывалый" }
+description = { en = "Reach character level 25.", de = "Erreiche Charakterstufe 25.", fr = "Atteins le niveau 25.", es = "Alcanza el nivel 25.", zh-Hans = "角色达到 25 级。", ru = "Достигните 25-го уровня персонажа." }
+
+[[achievements]]
+id = "level-50"
+points = 20
+scope = "player"
+icon = "d2d-*/art/level-50.png"
+name = { en = "Veteran", de = "Veteran", fr = "Vétéran", es = "Veterano", zh-Hans = "老兵", ru = "Ветеран" }
+description = { en = "Reach character level 50.", de = "Erreiche Charakterstufe 50.", fr = "Atteins le niveau 50.", es = "Alcanza el nivel 50.", zh-Hans = "角色达到 50 级。", ru = "Достигните 50-го уровня персонажа." }
+
+[[achievements]]
+id = "level-75"
+points = 30
+scope = "player"
+icon = "d2d-*/art/level-75.png"
+name = { en = "Champion", de = "Champion", fr = "Champion", es = "Campeón", zh-Hans = "勇士", ru = "Чемпион" }
+description = { en = "Reach character level 75.", de = "Erreiche Charakterstufe 75.", fr = "Atteins le niveau 75.", es = "Alcanza el nivel 75.", zh-Hans = "角色达到 75 级。", ru = "Достигните 75-го уровня персонажа." }
+
+[[achievements]]
+id = "level-99"
+points = 50
+scope = "player"
+icon = "d2d-*/art/level-99.png"
+name = { en = "Ninety-Nine", de = "Neunundneunzig", fr = "Quatre-vingt-dix-neuf", es = "Noventa y nueve", zh-Hans = "九十九", ru = "Девяносто девять" }
+description = { en = "Reach character level 99.", de = "Erreiche Charakterstufe 99.", fr = "Atteins le niveau 99.", es = "Alcanza el nivel 99.", zh-Hans = "角色达到 99 级。", ru = "Достигните 99-го уровня персонажа." }
+
+[[achievements]]
+id = "side-by-side"
+points = 15
+scope = "group"
+icon = "d2d-*/art/side-by-side.png"
+name = { en = "Side by Side", de = "Seite an Seite", fr = "Côte à côte", es = "Codo con codo", zh-Hans = "并肩作战", ru = "Плечом к плечу" }
+description = { en = "Defeat an act's last boss with at least one other hero in the game.", de = "Besiege den letzten Boss eines Akts mit mindestens einem weiteren Helden im Spiel.", fr = "Vaincs le dernier boss d'un acte avec au moins un autre héros dans la partie.", es = "Derrota al último jefe de un acto con al menos otro héroe en la partida.", zh-Hans = "在游戏中至少还有一名其他英雄时击败某一幕的最终首领。", ru = "Победите последнего босса акта, когда в игре есть хотя бы ещё один герой." }
+
+[[achievements]]
+id = "full-couch"
+points = 25
+scope = "group"
+icon = "d2d-*/art/full-couch.png"
+name = { en = "Full Couch", de = "Volles Sofa", fr = "Canapé complet", es = "Sofá completo", zh-Hans = "满座沙发", ru = "Полный диван" }
+description = { en = "Defeat an act's last boss with four heroes in the game.", de = "Besiege den letzten Boss eines Akts mit vier Helden im Spiel.", fr = "Vaincs le dernier boss d'un acte avec quatre héros dans la partie.", es = "Derrota al último jefe de un acto con cuatro héroes en la partida.", zh-Hans = "在游戏中有四名英雄时击败某一幕的最终首领。", ru = "Победите последнего босса акта, когда в игре четыре героя." }

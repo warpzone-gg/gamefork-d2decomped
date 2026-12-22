@@ -3,6 +3,7 @@
 #include "frontend/lobby.hpp"
 
 #include "common.hpp"
+#include "couch_wz.hpp"   // fork: glyphs
 #include "frontend/roster.hpp"
 #include "input/gamepad_map.hpp"
 #include "scene.hpp"
@@ -64,15 +65,16 @@ void Lobby::act(Seat& seat, const pad::Actions& actions, const Scene& scene) {
 }
 
 void Lobby::draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene) const {
-    const auto& pal = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;
     // Each partner's state right of character select's panel (x 612), two lines a seat.
     for (const auto& seat : seats) {
         const auto& colour = kSeatColours[std::size_t(std::clamp(seat.seat, 0, 3))];
-        const std::string first = seat.choice ? std::format("Player {}: {}", seat.seat + 1, seat.chosen) : std::format("Player {}", seat.seat + 1);
-        const std::string second = seat.choice ? "ready (B: change)" : seat.roster ? "choosing" : "press A to join";
-        const int top = 100 + 44 * (seat.seat - 1);
-        scene.font.draw_tinted(framebuffer, kScreenWidth, kScreenHeight, pal, 612, top, first, colour[0], colour[1], colour[2]);
-        scene.font.draw_tinted(framebuffer, kScreenWidth, kScreenHeight, pal, 612, top + 18, second, colour[0], colour[1], colour[2]);
+        // Fork: the text in the launcher's language, the buttons as Warpzone glyphs, and room
+        // for the seat's account below (couch_wz.cpp).
+        const std::string first = seat.choice ? wz::tr("lobby-chosen", { { "seat", seat.seat + 1 }, { "hero", seat.chosen } }) : wz::tr("player-seat", { { "seat", seat.seat + 1 } });
+        const int top = 118 + 62 * (seat.seat - 1);
+        wz::draw_text(framebuffer, scene, scene.font, 612, top, first, colour);
+        if (seat.roster) wz::draw_text(framebuffer, scene, scene.font, 612, top + 18, wz::tr("lobby-choosing"), colour);
+        else wz::draw_hint(framebuffer, scene, scene.font, 612, top + 16, seat.choice ? "east" : "south", "", wz::tr(seat.choice ? "lobby-ready" : "lobby-join"), colour, seat.family);
         if (seat.roster) draw_roster(framebuffer, scene, *seat.roster, seat.seat, seat.seat);
     }
 }

@@ -91,7 +91,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         wall_ms = frame_ms;
         last_ms = clock.game_ms;
         // A local game stops under the game menu or the controls (FUN_0044efa0); a hosted or joined one goes on.
-        frame_ms = clock.advance(frame_ms, !net_game && !lan_host && !lan_client && (game_menu.open || controls.open));
+        frame_ms = clock.advance(frame_ms, !net_game && !lan_host && !lan_client && (game_menu.open || controls.open || couch_paused));   // fork: couch_paused
         if (last_ms == 0) last_ms = frame_ms;
         now_ms = frame_ms;
         pad_show_items = false;
@@ -355,6 +355,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
             if (fires(keys::kNextSkill)) skillbar.cycle(1);
             if (fires(keys::kScreenShot)) screenshot_wanted = true;
             if (fires(keys::kShowPortraits)) portraits_hidden = !portraits_hidden;   // 0x493840
+            if (key == SDLK_F && fired.empty() && !coop.empty() && !net_game && !lan_client) set_split_view(!split_view);   // fork: shared ⇄ split view (couch_views.cpp), F unbound
             if (fires(keys::kSkillSpeedBar)) skillbar.picking = skillbar.picking == 2 ? 0 : 2;   // 0x468b00: UI 3, the right hand's picker (0x7c07fc = 0)
             if (fires(keys::kMessageLog)) message_log = !message_log;
             if (fires(keys::kHelp)) toggle_help();
@@ -1181,7 +1182,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         if (globe != 0) {
             bool& globe_text = globe == 1 ? life_text : mana_text;
             globe_text = !globe_text;
-            if (!cfg_file.empty() && !d2d::userdir::save_cfg(cfg_file, { { globe == 1 ? "show_hp_text" : "show_mp_text", globe_text ? "1" : "0" } }))
+            if (!options_file.empty() && !d2d::userdir::save_cfg(options_file, { { globe == 1 ? "show_hp_text" : "show_mp_text", globe_text ? "1" : "0" } }))
                 d2d::log::warn("d2d.cfg: the globe's text not saved");
         }
         // Holding an item, a click on the world drops it (C→S 0x17).
@@ -1240,7 +1241,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
             return std::nullopt;
         });
         audio.pause_world(false);                  // a cinematic's hold ends
-        audio.menu_paused = !net_game && !lan_host && (game_menu.open || controls.open);   // the world's sounds fade out (Audio::step_ducks); a hosted game plays on
+        audio.menu_paused = !net_game && !lan_host && (game_menu.open || controls.open || couch_paused);   // fork: couch_paused   // the world's sounds fade out (Audio::step_ducks); a hosted game plays on
         draw(framebuffer, mouse, frame_ms);
         // Screen Shot (FUN_004fa7a0): at most one a second, Screenshot%03d,
         // the first number free. d2d writes PNG in its screenshots folder

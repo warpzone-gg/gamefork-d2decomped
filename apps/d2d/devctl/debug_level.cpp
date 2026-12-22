@@ -250,6 +250,15 @@ void DebugVerbs::add_level() {
         if (inside) { std::tie(session.player.x, session.player.y) = session.level->nearest_free(session.player.x, session.player.y); session.target_x = session.player.x; session.target_y = session.player.y; }
         session.player.walking = false;
         session.hero.interact_npc = -1;
+        // Fork (couch tests): `debug warp <x> <y> party` brings the other players on this
+        // screen beside it, so the leash lets the first player walk on from there.
+        if (inside && args.size() >= 5 && args[4] == "party")
+            for (auto& other : session.world.players)
+                if (&other->player != &session.player && !other->own_screen) {
+                    std::tie(other->player.x, other->player.y) = session.level->nearest_free(session.player.x + 1, session.player.y + 1);
+                    other->target_x = other->player.x; other->target_y = other->player.y;
+                    other->player.walking = false; other->player.path.clear(); other->interact_npc = -1;
+                }
         return std::string("ok\n");
     });
     add("warps", [this](const Args& /*args*/) -> Reply {   // the level's warps: index, cell, where to, its tile unit's spot

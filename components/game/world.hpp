@@ -530,6 +530,12 @@ struct World {
     // flight, a knockback's slide, which stop there). A step that narrows a
     // party already too wide is let through.
     static constexpr float kLeashWidth = 620, kLeashHeight = 380;
+    // Fork (Diablo 2 Couch): the split view (each local player their own
+    // part of the screen) lets the party spread further, as far as each
+    // View still holds what is round every player (view(): kSplitReach).
+    static constexpr float kSplitLeashWidth = 2400, kSplitLeashHeight = 1200;
+    static constexpr float kSplitReach = 28;
+    bool split_view = false;
     void leash(std::span<const std::pair<float, float>> before);
     // The other players come to `destination` round (x, y) with their mercs and pets (one screen, one level.
     void bring_party(const Level* from, const Level* destination, float x, float y, bool keep_map, bool tell = true);
@@ -1097,7 +1103,17 @@ struct World {
     void item_drop_event(std::string_view code);   // event 5: an item the player dropped (0x543db0)
     // Whether the player has waypoint `index` (FUN_00660e50), false for -1.
     [[nodiscard]] bool has_waypoint(int index) const { return index >= 0 && index < 40 && (actor->character.header.waypoints[std::size_t(actor->character.header.active_difficulty())][std::size_t(index >> 3)] & (1 << (index & 7))) != 0; }
-    void set_waypoint(int index) { if (index >= 0 && index < 40) actor->character.header.waypoints[std::size_t(actor->character.header.active_difficulty())][std::size_t(index >> 3)] |= std::uint8_t(1 << (index & 7)); }
+    // fork (couch): one screen keeps the party on one level, so a waypoint
+    // lit, or an act reached, is every co-op player's (game.exe: the toucher's).
+    void set_waypoint(int index) {
+        if (index < 0 || index >= 40) return;
+        const auto light = [index](Player& player) {
+            auto& header = player.character.header;
+            header.waypoints[std::size_t(header.active_difficulty())][std::size_t(index >> 3)] |= std::uint8_t(1 << (index & 7));
+        };
+        light(*actor);
+        for (auto& player : players) if (player.get() != actor) light(*player);
+    }
 
     // Dying, killed by a monster: - experience: DifficultyLevels DeathExpPenalty % of the.
     void death_penalty(std::uint32_t now_ms);

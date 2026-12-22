@@ -97,6 +97,16 @@ def state():
 def frame():
     return int(cmd("info").split("frame=")[1].split()[0])
 
+def not_now():
+    """Fork: leaving a game offers the hero's upload to the Warpzone cloud
+    on character select (couch_wz put_hero); N answers "not now"."""
+    for _ in range(10):
+        if cmd("wz prompts").splitlines() == ["ok"]:
+            return
+        cmd("key n"); frames(2)
+    assert False, "the upload question didn't close"
+
+
 def frames(n=6):
     # n frames actually drawn, not n/60 s: a slow frame (or a slow machine)
     # would otherwise leave input unprocessed when the assert looks.
@@ -113,6 +123,7 @@ try:
         assert proc.poll() is None, "d2d exited during startup"
         time.sleep(0.1)
     frames(1)                         # the first frame: the screen is up
+    saves = cmd("wz savedir").splitlines()[0].split("\t")[1]   # fork: the Warpzone account's copy of them
 
     st = state()
     assert st["screen"] == "charselect" and st["save"] == "0"   # LoD preselects 0
@@ -363,14 +374,14 @@ try:
         assert (1, 0x59, 1) in inventory, f"Accept didn't keep Y on Inventory: {inventory}"
         assert os.path.getsize(os.path.join(saves, "default.key")) == 6 + 1140, "Accept didn't write default.key"
         # Its gamepad page: Inventory Screen takes the pad's View in panels
-        # (the field's View stays the wheel's); Accept keeps it in d2d.cfg.
+        # (the field's View stays the wheel's); Accept keeps it in the account's options.cfg.
         cmd("key Escape"); frames(3); cmd("key Up"); cmd("key Up"); frames(2); cmd("key Return"); frames(3)
         cmd("key Up"); frames(2); cmd("key Return"); frames(5)
         cmd("move 631 438"); frames(2); cmd("click 631 438"); frames(3)
         for _ in range(9): cmd("key Down")                    # past 4 settings, 3 layouts (the gap skipped), 2 actions
         cmd("key Return"); frames(2); press("back"); frames(2)
         cmd("move 476 438"); frames(2); cmd("click 476 438"); frames(5)
-        with open(os.path.join(user, "d2d.cfg")) as f:
+        with open(os.path.join(saves, "options.cfg")) as f:     # fork: the account's options, not d2d.cfg
             cfg = dict(line.split(" = ", 1) for line in f.read().splitlines() if " = " in line)
         assert cfg.get("pad_inventory") == "back" and cfg.get("pad_skill_picker") == "back", f"the pad page didn't keep View on Inventory: {cfg}"
         # Screen Shot (Print Screen): Screenshot000.png in the screenshots folder.
@@ -443,12 +454,13 @@ try:
     cmd("key Escape"); frames()
     keys("Up", "Return")                            # Save and Exit Game: back to the roster
     assert state()["screen"] == "charselect"
+    not_now()
     cmd("click 142 120"); frames(2); cmd("click 142 120")   # double-click plays
     frames()
     st = state()
     assert st["screen"] == "ingame"
     if not real:
-        assert st["class"] == "3" and st["name"] == "Alpha" and st["hardcore"] == "1"
+        assert st["class"] == "3" and st["name"] == "Alpha" and st["hardcore"] == "1", st
 
     cam0 = st["cam"]
     cmd("click 2 300")                # mouse at left edge -> pan left
@@ -576,6 +588,7 @@ try:
     st = state()
     assert st["screen"] == "charselect" and st["save"] == "0", st
     assert os.path.exists(os.path.join(saves, name + ".d2s.bak")), "no backup of the original save"
+    not_now()
     cmd("click 690 555"); frames(10)
     st = state()
     assert st["screen"] == "ingame" and st["name"] == name and st["gold"] == "777", st

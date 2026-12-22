@@ -135,7 +135,7 @@ public:
     // "data\global\excel\armor.txt", names matched case-insensitively as
     // Windows does. game.exe's -direct (switches.md "-direct and -txt").
     // The folder is listed once; a file added later isn't seen.
-    // From #867 (jarvis-jhk).
+    // From #867.
     [[nodiscard]] static Archive directory(const std::filesystem::path& root) {
         Archive archive;
         std::error_code error;

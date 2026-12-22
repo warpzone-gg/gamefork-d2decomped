@@ -1,0 +1,230 @@
+# Diablo 2 Couch: build the Warpzone packages for every platform and, for a
+# tag v<version>, make the GitHub release and publish the same version on
+# warpzone.gg (wz publish, repository secret WARPZONE_PUBLISH_TOKEN).
+# A manual run (workflow_dispatch) only builds and uploads the packages as
+# artifacts. Never game files: the builds and tests read no Diablo II data
+# (the tests that need it skip without it).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  WZ_VERSION: "0.3.80"            # libwarpzone and wz, github.com/warpzone-gg/warpzone releases
+  CMAKE_VERSION: "4.4.5"
+  LLVM_MAJOR: "23"                # Linux: clang + libc++ (apt.llvm.org), linked statically
+  LLVM_MINGW: "20261020"          # Windows: cross-compiled with llvm-mingw (UCRT)
+  WARPZONE_DEFAULT_SERVER: https://warpzone.gg
+  JOBS: "4"
+
+jobs:
+  linux:
+    name: ${{ matrix.platform == 'linux' && 'Linux x86_64' || 'Windows x86_64' }}
+    runs-on: ubuntu-24.04
+    # Debian 12: glibc 2.36, the oldest the package is built against.
+    container: debian:12
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux, windows]
+    timeout-minutes: 150
+    steps:
+      - name: Packages
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates curl git gnupg xz-utils \
+            python3 make ninja-build pkg-config file libbz2-dev zlib1g-dev libatomic1 \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev libxext-dev libxrandr-dev \
+            libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxkbcommon-dev libdrm-dev libgbm-dev \
+            libgl1-mesa-dev libgles2-mesa-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev \
+            libudev-dev libwayland-dev wayland-protocols libdecor-0-dev >/dev/null
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm.gpg
+          echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] http://apt.llvm.org/bookworm/ llvm-toolchain-bookworm-$LLVM_MAJOR main" \
+            > /etc/apt/sources.list.d/llvm.list
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends clang-$LLVM_MAJOR lld-$LLVM_MAJOR llvm-$LLVM_MAJOR \
+            libc++-$LLVM_MAJOR-dev libc++abi-$LLVM_MAJOR-dev >/dev/null
+
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0          # git describe: the tag is the version
+          persist-credentials: false
+
+      - name: Toolchains
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mkdir -p .tools
+          ln -s /usr/lib/llvm-$LLVM_MAJOR .tools/llvm
+          curl -fsSL https://github.com/Kitware/CMake/releases/download/v$CMAKE_VERSION/cmake-$CMAKE_VERSION-linux-x86_64.tar.gz | tar xz -C .tools
+          mv .tools/cmake-$CMAKE_VERSION-linux-x86_64 .tools/cmake
+          if [ "${{ matrix.platform }}" = windows ]; then
+            curl -fsSL https://github.com/mstorsjo/llvm-mingw/releases/download/$LLVM_MINGW/llvm-mingw-$LLVM_MINGW-ucrt-ubuntu-22.04-x86_64.tar.xz | tar xJ -C .tools
+            mv .tools/llvm-mingw-$LLVM_MINGW-ucrt-ubuntu-22.04-x86_64 .tools/llvm-mingw
+          fi
+
+      - uses: actions/cache@v4
+        with:
+          path: .state/deps
+          key: deps-${{ matrix.platform }}-${{ env.LLVM_MAJOR }}-${{ env.LLVM_MINGW }}-${{ env.WZ_VERSION }}-${{ hashFiles('scripts/build-deps.sh', 'scripts/libwarpzone.sh', 'scripts/toolchains/*') }}
+
+      - name: Libraries
+        run: scripts/build-deps.sh ${{ matrix.platform }}
+
+      - name: Build and test
+        run: CTEST_ARGS="--repeat until-pass:2" scripts/build-release.sh ${{ matrix.platform }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.platform }}
+          path: build-${{ matrix.platform }}/d2d-*.*z*
+          if-no-files-found: error
+
+  macos:
+    name: macOS (Apple Silicon)
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Tools
+        run: brew install ninja
+
+      - uses: actions/cache@v4
+        with:
+          path: .state/deps
+          key: deps-macos-${{ env.WZ_VERSION }}-${{ hashFiles('scripts/build-deps.sh', 'scripts/libwarpzone.sh') }}
+
+      - name: Libraries
+        run: CMAKE=$(command -v cmake) scripts/build-deps.sh macos
+
+      - name: Build
+        run: CMAKE=$(command -v cmake) scripts/build-release.sh macos
+
+      - name: Check the package
+        run: |
+          mkdir -p check && tar xzf build-macos/d2d-*-macOS-arm64.tar.gz -C check
+          d=$(echo check/d2d-*-macOS-arm64)
+          otool -L "$d/d2d" | grep -v -e /usr/lib/ -e /System/ -e @rpath/ -e ':$' && exit 1 || true
+          codesign --verify --verbose "$d/d2d" "$d"/lib/*.dylib
+          "$d/d2d" --version || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-macos
+          path: build-macos/d2d-*.tar.gz
+          if-no-files-found: error
+
+  android:
+    name: Android (arm64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Toolchains
+        run: |
+          mkdir -p .tools
+          curl -fsSL https://github.com/Kitware/CMake/releases/download/v$CMAKE_VERSION/cmake-$CMAKE_VERSION-linux-x86_64.tar.gz | tar xz -C .tools
+          mv .tools/cmake-$CMAKE_VERSION-linux-x86_64 .tools/cmake
+          sudo apt-get install -y -qq ninja-build >/dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "build-tools;35.0.1" "platforms;android-35" >/dev/null
+
+      - uses: actions/cache@v4
+        with:
+          path: .state/deps/android
+          key: deps-android-${{ env.WZ_VERSION }}-${{ hashFiles('scripts/build-android.sh', 'scripts/libwarpzone.sh') }}
+
+      - name: Build
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
+            export ANDROID_KEYSTORE="$RUNNER_TEMP/release.p12"
+          elif [ "${{ startsWith(github.ref, 'refs/tags/') }}" = true ]; then
+            echo "no release key: a release APK must be signed with it" >&2; exit 1
+          fi
+          ANDROID_SDK="$ANDROID_HOME" ANDROID_NDK="$ANDROID_HOME/ndk/28.2.13676358" scripts/build-android.sh
+          rm -f "$RUNNER_TEMP/release.p12"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-android
+          path: build-android/d2d-*-android.apk
+          if-no-files-found: error
+
+  release:
+    name: GitHub release and warpzone.gg
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, macos, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+
+      - name: Notes and checksums
+        run: |
+          VER=${GITHUB_REF_NAME#v}
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          ls -l dist
+          for p in "d2d-$VER-Linux-x86_64.tar.gz" "d2d-$VER-Windows-AMD64.zip" "d2d-$VER-macOS-arm64.tar.gz" "d2d-$VER-android.apk"; do
+            [ -s "dist/$p" ] || { echo "missing $p" >&2; exit 1; }
+          done
+          # The version's CHANGELOG.md section, without its heading: what players read.
+          sed -n "/^## v$VER /,/^## v/p" CHANGELOG.md | sed '1d;/^## v/d' > notes.md
+          grep -q '[a-z]' notes.md || { echo "no CHANGELOG.md section for v$VER" >&2; exit 1; }
+          (cd dist && sha256sum d2d-* > SHA256SUMS && cat SHA256SUMS)
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "Diablo 2 Couch $VER" --notes-file notes.md dist/*
+
+      - name: Publish on warpzone.gg
+        env:
+          WARPZONE_SERVER: https://warpzone.gg
+          WARPZONE_PUBLISH_TOKEN: ${{ secrets.WARPZONE_PUBLISH_TOKEN }}
+        run: |
+          base=https://github.com/warpzone-gg/warpzone/releases/download/v$WZ_VERSION
+          curl -fsSL -o SHA256SUMS.wz "$base/SHA256SUMS"
+          curl -fsSL -o "wz-$WZ_VERSION-x86_64-unknown-linux-musl" "$base/wz-$WZ_VERSION-x86_64-unknown-linux-musl"
+          grep " wz-$WZ_VERSION-x86_64-unknown-linux-musl\$" SHA256SUMS.wz | sha256sum -c -
+          chmod +x "wz-$WZ_VERSION-x86_64-unknown-linux-musl"
+          "./wz-$WZ_VERSION-x86_64-unknown-linux-musl" publish diablo2-couch "$VER" --prerelease --notes notes.md \
+            --descriptor packaging/warpzone/diablo2-couch.toml \
+            "dist/d2d-$VER-Linux-x86_64.tar.gz" "dist/d2d-$VER-Windows-AMD64.zip" \
+            "dist/d2d-$VER-macOS-arm64.tar.gz" "dist/d2d-$VER-android.apk"
+          curl -fsS "$WARPZONE_SERVER/api/v1/games/diablo2-couch/releases/$VER" > /dev/null
+          echo "published diablo2-couch $VER on warpzone.gg"

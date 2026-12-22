@@ -541,6 +541,7 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
                 lan_player.orders.clear();
             }
             world.split_levels = lan_host.has_value();     // hosting: each player on their own level (lan-host stage 9)
+            world.split_view = split_view;                 // fork: the split view's wider leash (couch_views.cpp)
             world.turn_done = world.split_levels ? std::function<void()>([this] { lan_publish(); }) : std::function<void()>{};
             world.tick(orders, world_ms + kTickMs, world_ms);
             world_ms += kTickMs;

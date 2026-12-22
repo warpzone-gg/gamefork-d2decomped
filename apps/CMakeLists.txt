@@ -7,15 +7,27 @@ if(NOT APPLE)
     set(CMAKE_INSTALL_BINDIR ".")
 endif()
 set(QT_DEPLOY_FORCE_ADJUST_RPATHS OFF)
+# Fork: OFF builds the Warpzone package, d2d without the Qt launcher
+# (couch_warpzone.cmake; on Android scripts/build-android.sh).
+option(D2COUCH_QT_LAUNCHER "Build the Qt launcher and its package (OFF: d2d alone, for Warpzone)" ON)
 if(D2D_GAME_ONLY)
+    if(NOT D2COUCH_QT_LAUNCHER)   # fork: the fork's version, v0.0.*
+        include(couch_warpzone.cmake)
+        couch_version()
+    endif()
     add_subdirectory(d2d)
-    if(ANDROID)   # one APK: the launcher's activity starts d2d's (docs/android.md)
+    if(ANDROID AND D2COUCH_QT_LAUNCHER)   # one APK: the launcher's activity starts d2d's (docs/android.md)
         add_subdirectory(launcher)
     endif()
     install(TARGETS d2d RUNTIME DESTINATION .)
     return()
 endif()
-add_subdirectory(launcher)
+if(D2COUCH_QT_LAUNCHER)
+    add_subdirectory(launcher)
+else()
+    include(couch_warpzone.cmake)
+    couch_version()
+endif()
 add_subdirectory(d2d)
 if(NOT D2D_FLATPAK)
     add_subdirectory(d2proxy)
@@ -73,6 +85,10 @@ endif()
 # The dev tools (d2proxy, mpq-cat, drlg-dump) ride along beside d2d, on the
 # same bundled libraries.
 # d2d alone in a Diablo II folder (as game.exe) works too, but isn't this.
+if(NOT D2COUCH_QT_LAUNCHER)   # fork
+    couch_package()
+    return()
+endif()
 find_package(Qt6 6.5 COMPONENTS Core REQUIRED)
 string(REGEX REPLACE "^v" "" D2D_VERSION "${D2D_VERSION}")   # tag v0.1.0 -> 0.1.0
 set(tools d2proxy)

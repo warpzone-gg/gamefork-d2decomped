@@ -40,6 +40,10 @@ public:
     [[nodiscard]] pad::Sample sample() const;
     // Pad `id` as of now (let go when it's gone).
     [[nodiscard]] pad::Sample sample(SDL_JoystickID id) const;
+    // Fork: the pad whatever `muted` says; muted, sample() is let go (the
+    // Warpzone overlays take the pads, couch_wz.hpp).
+    [[nodiscard]] pad::Sample raw(SDL_JoystickID id) const;
+    bool muted = false;
     [[nodiscard]] bool connected() const { return !pads_.empty(); }
     [[nodiscard]] const std::vector<Pad>& pads() const { return pads_; }
     // Whether a pad other than the Deck's own controls is in.

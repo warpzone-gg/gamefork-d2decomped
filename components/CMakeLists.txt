@@ -25,3 +25,4 @@ add_subdirectory(drlg)
 add_subdirectory(game)
 add_subdirectory(net)
 add_subdirectory(switches)
+add_subdirectory(couch)   # fork: anonymous fault reports

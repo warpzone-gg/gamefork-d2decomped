@@ -220,6 +220,7 @@ if keyboard_ux:
     sys.exit(0)
 
 if seed_ux:
+    saves = cmd("wz savedir").splitlines()[0].split("\t")[1]   # fork: the Warpzone account's copy of them
     sheet = os.path.join(saves, "Alpha.padskills")
     assert not os.path.exists(sheet), "play without a pad created a controller sheet"
     for skill in (36, 37, 39, 42, 54):

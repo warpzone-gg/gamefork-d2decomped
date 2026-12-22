@@ -11,6 +11,7 @@
 
 #include <CLI/CLI.hpp>
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -33,6 +34,9 @@ std::optional<int> parse_options(int argc, char** argv, Options& options) {
                    "Widen the in-game view to the window's aspect (menus stay 800x600)");
     app.add_option("--data", options.data_dir,
                    "D2 MPQ directory (else $D2_MPQ_DIR, d2data.mpq beside d2d or in ./, d2d.cfg data =)");
+    // Fork (mods): data mods in load order, instead of the launcher's mod set.
+    app.add_option("--mod", options.mod_args,
+                   "Load a data mod: an .mpq, or a folder with .mpq files and/or loose files under data/ (repeat; the last wins). Else the mods chosen in the Warpzone launcher; --mod none loads none");
     const auto* touch_flag = app.add_flag("--touch-controls", options.touch_controls, "Show the touch control prototype");
     app.add_flag  ("--headless", options.headless,
                    "Run without opening a window");
@@ -67,6 +71,7 @@ std::optional<int> parse_options(int argc, char** argv, Options& options) {
     app.add_option("--log-level", options.log_level, "error, warning, info, debug or trace");
     app.add_option("--join", options.join_host, "Join a game.exe TCP/IP game at this address (your own network only)");
     app.add_option("--connect", options.lan_connect, "Join a d2d game hosted with --host at this address (your LAN)");
+    app.add_option("--watch", options.watch_host, "Watch a d2d game hosted with --host at this address, without a hero of your own");
     app.add_option("--host", options.lan_host_port, "Host this game for d2d players on your LAN, on this port (6113 is the usual)")->check(CLI::Range(1, 65535));
     app.add_option("--game-exe", options.game_exe, "Your 1.14d game.exe, for --join (else $D2_GAME_EXE, game.exe or bin/game.exe beside the MPQs)");
     app.add_option("--start-cam-x", options.start_cam_x,
@@ -79,6 +84,14 @@ std::optional<int> parse_options(int argc, char** argv, Options& options) {
     std::vector<char*> switched_argv;
     switched_argv.reserve(switched.argv.size());
     for (std::string& argument : switched.argv) switched_argv.push_back(argument.data());
+    // Fork: the Warpzone launcher's arguments are libwarpzone's (wz::init reads them), not d2d's.
+    for (std::size_t at = 1; at < switched_argv.size();) {
+        const std::string_view argument = switched_argv[at];
+        if (!argument.starts_with("--warpzone-")) { ++at; continue; }
+        const bool flag = argument == "--warpzone-warp" || argument == "--warpzone-host" || argument.contains('=');
+        const bool value = !flag && at + 1 < switched_argv.size() && !std::string_view(switched_argv[at + 1]).starts_with("--");
+        switched_argv.erase(switched_argv.begin() + std::ptrdiff_t(at), switched_argv.begin() + std::ptrdiff_t(at + (value ? 2 : 1)));
+    }
     try {
         app.parse(static_cast<int>(switched_argv.size()), switched_argv.data());
     } catch (const CLI::ParseError& error) {

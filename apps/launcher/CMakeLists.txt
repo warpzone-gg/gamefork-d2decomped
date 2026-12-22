@@ -15,7 +15,7 @@ set(D2LAUNCHER_UPDATE_URL "https://api.github.com/repos/psi29a/d2decomped/releas
 set(D2_PATCH_URL "" CACHE STRING
     "Optional URL to fetch a Blizzard patch installer from")
 set(D2D_SENTRY_DSN
-    "https://f1260fbca28bc7dbe3d72401699586dc@o4512265415098368.ingest.de.sentry.io/4512265453240400"
+    ""   # fork: no Sentry (anonymous fault reports only, components/couch)
     CACHE STRING "Public Sentry client DSN")
 # The launcher offers crash reports only when d2d is built with them (an empty
 # DSN greys the box out): a release, or the Flatpak's prebuilt Sentry.

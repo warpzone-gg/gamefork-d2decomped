@@ -7,7 +7,7 @@
 // that links to the real MPQs. Needs the game data. Without it, the part that
 // doesn't: with -direct a folder of loose files alone opens (FUN_004fab90
 // returns 1 whatever its archives did, 0x4fac3f), without it there's no game.
-// The gems.txt rewrite is from #867 (jarvis-jhk).
+// The gems.txt rewrite is from #867.
 
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

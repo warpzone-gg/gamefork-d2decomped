@@ -136,12 +136,15 @@ void register_game_verbs(d2d::devctl::Channel& channel, Window& win, Screen& scr
         return std::string("ok\n");
     });
     channel.on("key", [&](const std::vector<std::string>& args) {
-        if (args.size() < 2) return std::string("err key <name>\n");
+        if (args.size() < 2) return std::string("err key <name> [down|up]\n");
         SDL_Keycode key = SDL_GetKeyFromName(args[1].c_str());
         // A name with a space as underscores (`key AC_Back`, Android's Back).
         if (key == SDLK_UNKNOWN) { std::string spaced = args[1]; std::ranges::replace(spaced, '_', ' '); key = SDL_GetKeyFromName(spaced.c_str()); }
         if (key == SDLK_UNKNOWN) return std::string("err unknown key\n");
+        // Fork (Diablo 2 Couch): `key <name> down|up` holds it (the warp menu's held Q).
+        const std::string how = args.size() > 2 ? args[2] : std::string();
         for (auto type : { SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP }) {
+            if ((how == "down" && type == SDL_EVENT_KEY_UP) || (how == "up" && type == SDL_EVENT_KEY_DOWN)) continue;
             SDL_Event event{};
             event.key.type = type;
             event.key.windowID = SDL_GetWindowID(win.window);

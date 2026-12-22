@@ -114,6 +114,10 @@ set_tests_properties(test_load_gold_missing_cases PROPERTIES SKIP_REGULAR_EXPRES
 # End-to-end: headless d2d driven over devctl (SDL dummy driver).
 # Python3_EXECUTABLE rather than `python3`: Windows installs it as python.exe.
 if (Python3_Interpreter_FOUND)
+    # Fork: the six catalogs of our own text agree, couch_i18n.inc and the
+    # descriptor's achievements are generated from them (no game data needed).
+    add_test(NAME couch_i18n_check
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/scripts/couch-i18n.py check)
     add_test(NAME smoke_d2d
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/smoke_d2d.py $<TARGET_FILE:d2d>)
     # Local co-op over devctl's virtual pads (docs/design/local-coop.md).
@@ -150,6 +154,31 @@ if (Python3_Interpreter_FOUND)
                  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/quests_d2d.py $<TARGET_FILE:d2d> ${act})
         list(APPEND d2d_quest_tests quests_act${act})
     endforeach()
+    # Fork (couch): Act 5 with a second player along; Beta's save is checked.
+    add_test(NAME quests_act5_coop
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/quests_d2d.py $<TARGET_FILE:d2d> 5 coop)
+    list(APPEND d2d_quest_tests quests_act5_coop)
+    # Fork: the Warpzone baseline (accounts per seat, sync, warp mode and menu).
+    add_test(NAME warpzone_d2d
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/warpzone_d2d.py $<TARGET_FILE:d2d>)
+    list(APPEND d2d_quest_tests warpzone_d2d)
+    # Fork: our own text in six languages, following the launcher's.
+    add_test(NAME couch_i18n_d2d
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/couch_i18n_d2d.py $<TARGET_FILE:d2d>)
+    list(APPEND d2d_quest_tests couch_i18n_d2d)
+    # Fork: the mod set chosen in the Warpzone launcher loads, in its order.
+    add_test(NAME couch_mods_d2d
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/couch_mods_d2d.py $<TARGET_FILE:d2d>)
+    list(APPEND d2d_quest_tests couch_mods_d2d)
+    # Fork: online co-op through a Warpzone room (a local warpzone-server:
+    # WARPZONE_SERVER_BIN in the environment, else it skips).
+    add_test(NAME couch_online_d2d
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/couch_online_d2d.py $<TARGET_FILE:d2d>)
+    list(APPEND d2d_quest_tests couch_online_d2d)
+    # Fork: the split view (each local player their own camera) and back.
+    add_test(NAME couch_split_d2d
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/couch_split_d2d.py $<TARGET_FILE:d2d>)
+    list(APPEND d2d_quest_tests couch_split_d2d)
     set_tests_properties(smoke_d2d coop_d2d coop_lobby_d2d keyboard_bindings_d2d pad_identify_classic_d2d pad_identify_d2d pad_controls_ux_d2d pad_portal_d2d pad_seed_d2d pad_skill_use_d2d pad_use_d2d touch_controls_d2d touch_corpse_d2d ${d2d_quest_tests}
                          PROPERTIES SKIP_RETURN_CODE ${d2d_skip_code})
 endif()
@@ -171,6 +200,9 @@ set(d2d_test_env "D2_BUILD=${PROJECT_BINARY_DIR}")                     # tools/e
 if (D2_MPQ_DIR)
     list(APPEND d2d_test_env "D2_MPQ_DIR=${D2_MPQ_DIR}")
 endif()
+# Fork: no test reaches a real Warpzone server (libwarpzone's default is
+# compiled in): a closed local port, so every sync stays offline.
+list(APPEND d2d_test_env "WARPZONE_SERVER=http://127.0.0.1:9" "WARPZONE_FEDERATION=off")
 if (D2_PATCH_INSTALLER)
     list(APPEND d2d_test_env "D2_PATCH_INSTALLER=${D2_PATCH_INSTALLER}")
 endif()

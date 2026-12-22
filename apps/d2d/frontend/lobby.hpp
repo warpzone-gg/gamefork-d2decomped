@@ -24,6 +24,7 @@ struct Lobby {
         std::optional<Roster> roster;         // open while choosing
         std::optional<RosterChoice> choice;   // what it plays
         std::string chosen;                   // its name, for the line
+        pad::Family family = pad::Family::Xbox;   // fork: its glyphs (main sets it)
     };
     std::vector<Seat> seats;
     int lead_save = -2;                       // player 1's pick the rosters were opened against

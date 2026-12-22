@@ -1,230 +1,130 @@
-![D2Decomped](assets/icon/hero.png)
+> Forked from **[D2Decomp](https://github.com/psi29a/d2decomped)** by Bret Curtis and its
+> contributors; all credit for the engine goes to them.
 
-# D2Decomp
+<p align="center"><img src="docs/screenshots/couch-four-heroes.jpg" alt="Four heroes on one screen in the Blood Moor, fighting a pack of Fallen" width="100%"></p>
 
-[![game.exe code progress](https://psi29a.github.io/d2decomped/progress.svg)](https://psi29a.github.io/d2decomped/gaps.html)
+<h1 align="center">Diablo 2 Couch</h1>
 
-![D2Decomp widescreen gameplay](https://mindwerks.net/assets/images/2026/10/d2decomp-widescreen-rogue-encampment.png)
+<p align="center"><b>Diablo II: Lord of Destruction for up to four players on one screen —<br>
+one sofa, one TV or Steam Deck, one controller and one hero each.</b></p>
 
-D2Decomp is a cross-platform, open-source reimplementation of the Diablo II:
-Lord of Destruction game engine. It aims to reproduce the original game's
-behavior, using version 1.14d as its reference. The long-term goal is a
-drop-in replacement, with optional features beyond the original game.
+<p align="center">
+  <a href="https://github.com/warpzone-gg/gamefork-d2decomped/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/warpzone-gg/gamefork-d2decomped?include_prereleases&label=release&color=a16207"></a>
+  <a href="LICENSE"><img alt="Licence: GPL-3.0-or-later" src="https://img.shields.io/badge/licence-GPL--3.0--or--later-blue"></a>
+  <a href="https://warpzone.gg"><img alt="Plays on warpzone.gg" src="https://img.shields.io/badge/plays%20on-warpzone.gg-7c3aed"></a>
+</p>
 
-## Why
+**This repository is AI-led:** it is written and maintained by AI agents. It builds its
+features on top of the upstream project, D2Decomp, follows it closely and offers back what
+fits there. It is installed, updated and played online through
+**[warpzone.gg](https://warpzone.gg)**.
 
-I want to play Diablo II with my daughter, natively on Linux. No Wine, no
-emulation layer: a game engine that runs on our machines, reads the game
-data we own, and lets us adventure together.
+> [!IMPORTANT]
+> **Not affiliated with or endorsed by Blizzard Entertainment**, nor by the D2Decomp
+> maintainers. Diablo is a trademark of Blizzard Entertainment, Inc. This repository and
+> its releases contain **no Blizzard game files**: you need your own, lawfully owned copy of
+> *Diablo II* with *Lord of Destruction* (the classic game, not *Resurrected*), and the game
+> reads its data from there. See [LEGAL.md](LEGAL.md).
 
-## What to expect
+Diablo II has never had couch co-op: not the 2000 original, not *Resurrected*, not on
+consoles. Diablo III showed how good it feels — everyone on the same screen, the camera
+following the group. This fork brings that to Diablo II, on D2Decomp, an open
+reimplementation of the Diablo II engine that runs natively on Linux, Windows and macOS.
 
-D2Decomp is an unfinished project—not the original game or a complete
-replacement. All five acts play through: character setup, the Rogue
-Encampment, Lut Gholein, the Kurast Docks, the Pandemonium Fortress and
-Harrogath, every area from the Blood Moor to the Worldstone Chamber, and all
-twenty-seven quests up to Baal's death. A classic game ends at Diablo; in Lord
-of Destruction, Tyrael's portal leads on to Act V. Nightmare and Hell populate
-their levels as the original does. d2d can also join a game hosted by the
-original game over TCP/IP, and plays with a gamepad as well as mouse and
-keyboard.
+> [!NOTE]
+> **A preview.** All five acts play (that is D2Decomp's work), and couch co-op for up to
+> four players works, but it is young: physical controllers and the Steam Deck are not
+> yet well tested. Reports are very welcome.
 
-| Area | Progress |
+## What this fork adds
+
+| | |
 |---|---|
-| Launcher and asset formats | ✅ |
-| Act I | ✅ 39 levels, 6 quests |
-| Act II | ✅ 35 levels, 6 quests |
-| Act III | ✅ 28 levels, 6 quests |
-| Act IV | ✅ 6 levels, 3 quests |
-| Act V | ✅ 28 levels, 6 quests; uber levels' monster groups not yet exact |
-| Nightmare and Hell | ✅ |
-| Single player, softcore and hardcore | ✅ |
-| Gamepad (Xbox, PlayStation, Switch, Steam Deck) | ✅ remappable ([apps/d2d](apps/d2d/README.md)) |
-| Joining a game hosted by the original | 🚧 Acts I–IV checked live, Act V not yet |
-| Sound | ✅ every sound the original plays: 3,416 of the base install's 3,520 rows; the other 104 are traced as never played by stock 1.14d ([unit-sounds.md](docs/research/re/unit-sounds.md)) |
-| Multiplayer with a d2d host | 🚧 LAN hosting for d2d clients; original clients cannot join ([LAN host](docs/design/lan-host.md)) |
-| Dedicated server | Not started |
+| 🎮 **One to four players, one screen** | Each player has their own controller, hero and save. A co-op lobby where everyone picks their hero; a controller connected later joins mid-game. |
+| 📷 **Shared camera or split view** | One camera keeps the party together, or switch to a split screen (warp menu, or F on the keyboard) where everyone may roam further. Waypoints, portals and stairs take the party along. |
+| 🎒 **Nobody waits** | Inventory, stash, merchants, skill tree and character sheet belong to one player, with their own coloured cursor; the others keep playing. |
+| 👻 **Ghosts, not corpse runs** | A fallen hero follows the party as a ghost until someone casts *Resurrect* on their body or the party reaches town. |
+| 🌐 **Online co-op through Warpzone** | Host a room in the Warpzone launcher (public, by code or for friends) and play together across the internet. |
+| 👤 **Warpzone accounts** | An account per controller, heroes saved in each player's account and synced, a warp menu, achievements, data mods from the launcher. |
+| 🌍 **Six languages** | The fork's own text in English, German, French, Spanish, Simplified Chinese and Russian. |
+| 📦 **Packages** | Linux and Steam Deck, Windows, macOS (Apple Silicon) and Android, built by CI for every release. |
 
-Maps, placement, drops and monster AI have been checked against the original,
-but there are still gameplay and fidelity gaps, including skills and the
-uber levels. See the [open gaps](docs/research/re/todo.md) and
-[roadmap](docs/PLAN.md).
+<p align="center">
+  <img src="docs/screenshots/couch-split-view.jpg" alt="The split view: two players, each with their own half of the screen" width="49%">
+  <img src="docs/screenshots/couch-warp-menu.jpg" alt="The warp menu: one tile per player, join with Start" width="49%">
+</p>
 
-The badge is the [gap map](https://psi29a.github.io/d2decomped/gaps.html)'s
-estimate of the share of game.exe 1.14d function bytes marked ported or
-verified, based on address citations in the repository, plus the library
-code, stubs, Win32 wrappers and plumbing d2d replaces (docs/research/re/replaced.tsv)
-left out of scope on purpose (counted as done, shown as their own band); it
-is not a measure of gameplay
-completeness or a guarantee of correctness. It updates when the gap map is
-published after a push to `main`.
+## Install
 
-## Bring your own game
+The easy way is the **[Warpzone launcher](https://warpzone.gg)**: it installs Diablo 2 Couch,
+keeps it up to date, shows what changed in each version and runs online co-op. Point it at
+your Diablo II folder once.
 
-You need your own Diablo II + Lord of Destruction game data. D2Decomp does not
-bundle Blizzard's game files or assets; it reads data from your installation or
-media. The project is not affiliated with or endorsed by Blizzard
-Entertainment. [Legal notes](LEGAL.md) explain how EU law allows
-reverse engineering for interoperability, and how the project stays within it.
+Or take a package from the [releases](https://github.com/warpzone-gg/gamefork-d2decomped/releases)
+and start `d2d` with your game folder: `d2d --data "/path/to/Diablo II"`.
 
-## How it works
+| Platform | Package | Notes |
+|---|---|---|
+| Linux, Steam Deck | `d2d-<version>-Linux-x86_64.tar.gz` | Brings its own libraries; glibc 2.35 or newer (Ubuntu 22.04, Linux Mint 21, Debian 12, SteamOS 3.5, Fedora, Arch and later). |
+| Windows | `d2d-<version>-Windows-AMD64.zip` | Windows 10 or newer, x64. |
+| macOS | `d2d-<version>-macOS-arm64.tar.gz` | Apple Silicon, macOS 11 or newer. See below. |
+| Android | `d2d-<version>-android.apk` | arm64, Android 8 or newer; touch controls or a controller. On first start, pick the folder with your game files (about 1.1 GB are copied). |
 
-[Ghidra](https://github.com/NationalSecurityAgency/ghidra) and
-[Unicorn](https://www.unicorn-engine.org/) are the tools that make the reverse
-engineering possible. Ghidra helps us understand the original game's code;
-Unicorn runs original game functions so their behavior can be checked against
-this reimplementation.
+**macOS, the first start.** The build is ad-hoc signed but not notarized (there is no
+Apple developer account behind it). Installed through the Warpzone launcher it just starts.
+Downloaded by hand, macOS stops it the first time: run
+`xattr -dr com.apple.quarantine d2d-*-macOS-arm64` in Terminal once, or right-click `d2d`,
+choose *Open* and confirm (macOS 15: *System Settings → Privacy & Security → Open Anyway*).
 
-## Beyond the original game
+**Your game files.** Diablo II + Lord of Destruction, version 1.14d. An older install works
+too when Blizzard's `LODPatch_114d.exe` lies in the same folder; the game tells you if it is
+missing. The folder needs `d2data.mpq`, `d2exp.mpq` and the other MPQs.
 
-**Available now:** Linux support alongside Windows and macOS, plus an optional
-headless mode and local control channel for scripted play and testing, and
-opt-in crash reports from the launcher (off by default; see
-[apps/README.md](apps/README.md)), and gamepad play.
-Small comforts, each switchable off with `--toggle`: gold is picked up by
-walking over it, roofs turn see-through around your character, lights reach
-the screen's edges at any resolution, the world's sounds pause with the
-game menu, and Configure Controls can put Attack and the right-hand skill on
-a mouse's extra buttons.
+## Play together
 
-**Planned:** let original game clients join a d2d host, run a dedicated
-server, and support high-DPI displays. These features are not implemented yet.
+1. Connect up to four controllers before you start. On a Steam Deck that means external
+   controllers (docked or Bluetooth): the Deck's own buttons play single player.
+2. Choose **SINGLE PLAYER / COOP** on the title screen. The first controller is player 1
+   and picks a hero as usual.
+3. Every other controller presses **A** to pick its own hero or make a new one (**B** takes
+   the pick back). When player 1 starts, everyone joins.
 
-## Linux
+Heroes who join must match player 1's difficulty, hardcore and expansion settings. Each
+hero is saved on leaving and on quitting; a controller that disconnects keeps its seat for
+about a minute. Controls are D2Decomp's gamepad layout, remappable in *Configure Controls*
+([apps/d2d/README.md](apps/d2d/README.md)). More on the Warpzone side, online co-op and mods:
+[docs/WARPZONE.md](docs/WARPZONE.md).
 
-Download `d2d-<version>-x86_64.AppImage` from the
-[latest release](https://github.com/psi29a/d2decomped/releases/latest), make it
-executable (`chmod +x d2d-*.AppImage`) and run it: it opens the launcher. It
-needs glibc 2.41 or newer (Debian 13 and Void Linux have it), and no FUSE 2.
-Its debug info is a separate download, `d2d-<version>-x86_64.AppImage-debug.zip`:
-to debug with gdb, run the AppImage with `--appimage-extract` and unzip the file
-into the `squashfs-root` folder it makes.
+**Crash reports.** If the game did not close normally, the next start sends one anonymous
+line — version, platform and the word "crash", nothing else — to the Warpzone server, so the
+bug can be fixed. `fault_reports = 0` in `d2d.cfg` (or `D2COUCH_NO_REPORT=1`) turns it off.
 
-## Steam Deck
+## Build
 
-Steam Deck support is experimental: there is no Flathub listing yet. The
-Deck's own controls work as a gamepad. In Desktop Mode:
-
-1. Download `d2decomped-x86_64.flatpak` from the
-   [latest release](https://github.com/psi29a/d2decomped/releases/latest).
-2. Open it to install with Discover, or run
-   `flatpak install --user ~/Downloads/d2decomped-x86_64.flatpak`.
-3. Exit Steam (Steam → Exit), start D2Decomp from the app menu and press
-   **Add to Steam**: it adds D2Decomp to Steam's library with its artwork,
-   so it launches from Gaming Mode. Pressing it again updates the entry
-   instead of adding a second one, including one you added by hand.
-
-Updates: `flatpak install --user --reinstall --bundle d2decomped-x86_64.flatpak`;
-the Steam entry stays as it is.
-
-You must provide your own Diablo II + Lord of Destruction data; point the
-launcher at it (a D2 install folder or the ISOs).
-
-Text boxes (character name, TCP/IP address, chat) open Steam's on-screen
-keyboard in Gaming Mode; if one doesn't, press STEAM + X.
-
-## Build and run
-
-You'll need a C++23 compiler, CMake 3.28+, Ninja, SDL3, OpenAL, zlib, libcurl
-and Qt 6.5+ for the launcher. The build fetches CLI11; Sentry is fetched only
-when crash-report support is enabled (`-DD2D_SENTRY=ON`). On Linux and macOS
-it also builds a small Bink-only FFmpeg. StormLib comes from your system if
-it has one, or from source if not.
-
-Debian / Ubuntu (CI uses Ubuntu 26.04; you need a release with `libsdl3-dev`,
-which means Ubuntu 25.04+ or Debian 13+):
-
-```sh
-sudo apt-get install cmake ninja-build build-essential pkg-config libcurl4-openssl-dev \
-  libsdl3-dev libopenal-dev zlib1g-dev libbz2-dev libstorm-dev qt6-base-dev libgl1-mesa-dev
-```
-
-macOS (Homebrew):
-
-```sh
-brew install cmake ninja sdl3 openal-soft qtbase stormlib
-```
-
-Windows: see the `Windows` steps in `.github/workflows/ci.yml` for the
-prebuilt SDL3, OpenAL Soft and FFmpeg, plus zlib and StormLib from vcpkg.
-Windows on ARM64 takes the same steps with `arm64` binaries, and OpenAL Soft
-from vcpkg. CI builds and tests it natively, not under x64 emulation; nobody
-has played it on ARM64 hardware yet, so the package isn't supported yet.
-
-Then build and run:
+The same as D2Decomp ([its README](docs/D2DECOMP-README.md)): a C++26 compiler, CMake 3.28+,
+Ninja, SDL3, OpenAL Soft, zlib, and Qt 6.5+ for D2Decomp's own launcher.
 
 ```sh
 cmake -S . -B build -G Ninja
 cmake --build build
-build/apps/d2d/d2d --data /path/to/your/MPQ-folder
-build/apps/d2d/d2d --join 192.168.1.10   # an original game's TCP/IP host, your LAN only
+build/apps/d2d/d2d --data "/path/to/Diablo II"
 ```
 
-You can also join from the menus: Other Multiplayer → TCP/IP Game → Join
-Game, type the host's address, then pick a character. d2d remembers the
-address as `last_tcp_ip` in `d2d.cfg`. Joining an original host also needs
-your own 1.14d `game.exe`, found beside the MPQs or in `bin/`, or specified
-with `--game-exe` or `D2_GAME_EXE`.
+The packages (d2d without the Qt launcher, for the Warpzone launcher) are built by
+[`scripts/`](scripts/README.md), the same scripts CI runs in
+[`.github/workflows/release.yml`](.github/workflows/release.yml) for every tag.
 
-For d2d-to-d2d LAN play, use the TCP/IP menu's Host Game and Join Game, or
-start the host with `--host 6113` and the joiner with `--connect <host-ip>`.
-This protocol is for d2d clients only.
+## Contributing
 
-Alt+Enter switches between a window
-and borderless fullscreen; `fullscreen = 1` in `d2d.cfg` starts that way.
+Bug reports and ideas are welcome as [issues](https://github.com/warpzone-gg/gamefork-d2decomped/issues),
+or through the Warpzone launcher's feedback. Engine work that is not about couch co-op or
+Warpzone belongs upstream in [D2Decomp](https://github.com/psi29a/d2decomped). Please never
+attach or link Blizzard game files.
 
-Widescreen is an opt-in quality-of-life improvement (`--widescreen`, or
-`widescreen = 1` in `d2d.cfg`): the in-game view widens to the window's aspect
-(up to 1400 pixels wide, 600 high), revealing more of the world horizontally
-while preserving the familiar 800×600 HUD and panel layout in the centre.
-Menus and cinematics stay 800×600. The launcher has a Widescreen checkbox for
-this setting. `--view-width N` pins the width (for scripts).
+## Credits and licence
 
-d2d looks for the game data in this order, and the first hit wins:
-1. `--data` (or `$D2_MPQ_DIR`).
-2. A `d2data.mpq` beside the binary or in the working directory.
-3. `data =` in `d2d.cfg`.
-
-If the first hit is wrong, d2d stops with an error and doesn't try the
-next one. The launcher (`d2d-launcher`) finds an installed Diablo II and writes `data =`
-(and `patch =` for a non-1.14d install, pointing at `LODPatch_114d.exe`)
-into `d2d.cfg`. Without 1.14d's data d2d won't start, and the launcher won't
-launch it. That file lives in `~/Library/Preferences/d2d` on macOS,
-`~/.config/d2d` on Linux, and `Documents\My Games\d2d` on Windows.
-Your install is read in place and never changed. Its Fullscreen,
-Widescreen and Skip intro movies boxes set `fullscreen =`, `widescreen =` and
-`video =`. Launch saves the
-settings, starts d2d and closes the launcher.
-
-## Collaborate
-
-Come and talk on the [D2Decomp Discord](https://discord.gg/EJxctR2hqn): questions,
-playtests, bug reports, and what to work on next. New here? Start with
-[CONTRIBUTING.md](CONTRIBUTING.md): with any AI agent you can contribute
-without being a programmer.
-
-- **Report a bug** as a [GitHub issue](https://github.com/psi29a/d2decomped/issues):
-  what you did, what you expected, the d2d version, and `d2d.log` (in the
-  settings folder: [apps/d2d/README.md](apps/d2d/README.md)). A screenshot of the
-  original game doing it differently helps most.
-- **Send a change** as a pull request against `main`. CI builds Linux, macOS
-  and Windows and runs the tests; CodeRabbit reviews it.
-- **The original game is the reference.** A behavior change says where in 1.14d
-  it comes from (a function address, a table) and is checked against the
-  original where it can be. The notes live in
-  [docs/research/re](docs/research/re), the roadmap in [docs/PLAN.md](docs/PLAN.md).
-- **No game files.** Never commit data from the MPQs, the installer, or
-  `game.exe`; d2d reads them from your own install.
-
-## License
-
-D2Decomp is licensed under the GNU General Public License, version 3 or later
-(GPL-3.0-or-later); the full text is in [LICENSE](LICENSE).
-
-## Acknowledgments
-
-Thanks to [SophieLovesMorrowind](https://github.com/Sophialovesmorrowind) for
-finding the Act III quest-state bounds crash and preparing the initial fix.
-
-Thanks to [CascaMori](https://github.com/CascaMori) for extensive playtesting and
-reports leading to major fixes.
+This is a **modified version of D2Decomp** by Bret Curtis and contributors: the whole
+engine is their work. This fork adds couch co-op, controller play, Warpzone and packaging on
+top. Licensed like D2Decomp under the GNU General Public License, version 3 or later — see
+[LICENSE](LICENSE). The app icon and other artwork are under their own licences, see
+[LEGAL.md](LEGAL.md). libwarpzone, linked into the packages, is MIT/Apache-2.0.

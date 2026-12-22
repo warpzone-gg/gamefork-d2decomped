@@ -132,7 +132,9 @@ pad::Sample Gamepads::sample() const {
     return pad ? sample(pad->id) : pad::Sample{};
 }
 
-pad::Sample Gamepads::sample(SDL_JoystickID id) const {
+pad::Sample Gamepads::sample(SDL_JoystickID id) const { return muted ? pad::Sample{} : raw(id); }   // fork
+
+pad::Sample Gamepads::raw(SDL_JoystickID id) const {
     pad::Sample out;
     const auto found = std::ranges::find(pads_, id, &Pad::id);
     if (found == pads_.end()) return out;

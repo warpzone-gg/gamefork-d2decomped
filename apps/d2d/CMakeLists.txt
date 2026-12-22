@@ -20,7 +20,12 @@ elseif(D2D_SENTRY_PREFIX)
     find_package(sentry CONFIG REQUIRED PATHS "${D2D_SENTRY_PREFIX}" NO_DEFAULT_PATH)
     add_library(sentry ALIAS sentry::sentry)
 else()
-    set(SENTRY_BACKEND crashpad CACHE STRING "Sentry crash-reporting backend" FORCE)
+    # Fork: none for the Warpzone packages (no crashpad_handler, no libcurl).
+    set(D2COUCH_SENTRY_BACKEND crashpad CACHE STRING "Sentry backend: crashpad, or none")
+    set(SENTRY_BACKEND ${D2COUCH_SENTRY_BACKEND} CACHE STRING "Sentry crash-reporting backend" FORCE)
+    # Fork: our builds never send to Sentry (no DSN, apps/launcher/CMakeLists.txt;
+    # our own crash line is couch/fault_report.hpp), so no transport.
+    set(SENTRY_TRANSPORT none CACHE STRING "Sentry transport" FORCE)
     set(SENTRY_BUILD_SHARED_LIBS OFF CACHE BOOL "Build Sentry Native statically" FORCE)
     set(SENTRY_BUILD_TESTS OFF CACHE BOOL "Build Sentry Native tests" FORCE)
     set(SENTRY_BUILD_EXAMPLES OFF CACHE BOOL "Build Sentry Native examples" FORCE)
@@ -296,6 +301,9 @@ target_sources(d2d PRIVATE
     devctl/debug_hero.cpp
     devctl/debug_level.cpp
     devctl/debug_net.cpp
+    couch_online.cpp # fork: online co-op through a Warpzone room
+    couch_wz.cpp     # fork: the Warpzone baseline
+    fault_send.cpp   # fork: Warpzone fault reports
     frontend/frontend.cpp
     frontend/lobby.cpp
     frontend/roster.cpp
@@ -337,6 +345,7 @@ target_sources(d2d PRIVATE
     session/ambient.cpp
     session/controls.cpp
     session/corpse_select.cpp
+    session/couch_views.cpp   # fork: the split view, spectators
     session/draw.cpp
     session/input.cpp
     session/item_reconcile.cpp
@@ -368,7 +377,7 @@ target_include_directories(d2d PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_CU
 # define changes every commit and misses ccache for all of d2d's sources.
 target_link_libraries(d2d PRIVATE
     ${ffmpeg_target}   # first: its headers before a system FFmpeg's in /opt/homebrew/include
-    game net mpq d2s rules drlg txt userdir cof compcode dc6 dcc ds1 dt1 font palette tbl devctl screenshot switches
+    game net mpq d2s rules drlg txt userdir cof compcode dc6 dcc ds1 dt1 font palette tbl devctl screenshot switches couch
     SDL3::SDL3 CLI11::CLI11 ${OPENAL_LIBRARY})
 target_include_directories(d2d SYSTEM PRIVATE ${OPENAL_INCLUDE_DIR})
 if(TARGET sentry)
@@ -411,7 +420,7 @@ if(NINTENDO_SWITCH)
 endif()
 d2d_check_headers(d2d_headers SUBDIRS audio devctl frontend input input/touch items panels render session skills LINK
     ${ffmpeg_target}   # first: its headers before a system FFmpeg's in /opt/homebrew/include
-    game net mpq d2s rules drlg txt userdir cof compcode dc6 dcc ds1 dt1 font palette tbl devctl screenshot switches
+    game net mpq d2s rules drlg txt userdir cof compcode dc6 dcc ds1 dt1 font palette tbl devctl screenshot switches couch
     SDL3::SDL3 CLI11::CLI11 ${OPENAL_LIBRARY})
 if(TARGET d2d_headers)
     target_include_directories(d2d_headers SYSTEM PRIVATE ${OPENAL_INCLUDE_DIR})

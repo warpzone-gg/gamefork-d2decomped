@@ -215,7 +215,8 @@ auto World::leash(std::span<const std::pair<float, float>> before) -> void {
         }
         return std::pair{ most_x - least_x, most_y - least_y };
     };
-    const auto too_far = [&](std::pair<float, float> span) { return span.first > kLeashWidth || span.second > kLeashHeight; };
+    const float wide = split_view ? kSplitLeashWidth : kLeashWidth, high = split_view ? kSplitLeashHeight : kLeashHeight;   // fork: the split view
+    const auto too_far = [&](std::pair<float, float> span) { return span.first > wide || span.second > high; };
     if (!too_far(spread(players.size()))) return;
     // Whoever pulled it further than it was stays where they were.
     for (const std::size_t slot : party) {

@@ -2062,6 +2062,58 @@ void check_patch_layer(const d2d::mpq::Stack& mpqs) {
 }  // namespace
 
 namespace {
+std::vector<fs::path>& mod_list() {
+    static std::vector<fs::path> list;
+    return list;
+}
+
+// One mod's layers, highest first: its loose files, then its .mpq files
+// (alphabetical, so a mod can order them by name). Logged; a layer that
+// won't open is skipped with a warning, the rest of the game still loads.
+void push_mod(d2d::mpq::Stack& mpqs, const fs::path& path) {
+    std::error_code error;
+    auto lower = [](std::string text) {
+        for (auto& letter : text) letter = char(std::tolower(static_cast<unsigned char>(letter)));
+        return text;
+    };
+    try {
+        if (!fs::is_directory(path, error)) {
+            if (lower(path.extension().string()) != ".mpq")
+                throw std::runtime_error("not an .mpq or a folder (install the mod unpacked)");
+            mpqs.push(path);
+            d2d::log::info("  Mod: {} ({} bytes)", path.string(), fs::file_size(path, error));
+            return;
+        }
+        std::vector<fs::path> archives;
+        bool loose = false;
+        for (const auto& entry : fs::directory_iterator(path, error)) {
+            const auto name = lower(entry.path().filename().string());
+            if (entry.is_directory(error) && name == "data") loose = true;
+            else if (entry.is_regular_file(error) && lower(entry.path().extension().string()) == ".mpq")
+                archives.push_back(entry.path());
+        }
+        std::ranges::sort(archives);
+        if (loose) {
+            mpqs.push_directory(path);
+            d2d::log::info("  Mod: {} (loose files under data)", path.string());
+        }
+        for (const auto& archive : archives) {
+            try {
+                mpqs.push(archive);
+                d2d::log::info("  Mod: {}", archive.string());
+            } catch (const std::exception& failure) { d2d::log::warn("mod {}: {}", archive.string(), failure.what()); }
+        }
+        if (!loose && archives.empty()) d2d::log::warn("mod {}: no data folder and no .mpq in it, nothing to load", path.string());
+    } catch (const std::exception& failure) {
+        d2d::log::warn("mod {}: {}", path.string(), failure.what());
+    }
+}
+}  // namespace
+
+void set_mods(std::vector<fs::path> mods) { mod_list() = std::move(mods); }
+const std::vector<fs::path>& mods() { return mod_list(); }
+
+namespace {
 
 // game.exe reads each compiled table from its .bin (0x744308 is 1; table-loaders.md "Reading a .bin back"): every
 // one d2d has game.exe's column list for (txtbin, 1.14d's) is read back over its .txt and served as that .txt
@@ -2100,10 +2152,17 @@ void serve_bin_tables(GameData& game_data) {
         if (found == by_txt.end()) found = by_txt.insert(by_txt.end(), { txt_name, {} });
         found->second.push_back({ bytes, &spec });
     }
+    // Fork (mods): a mod's .txt without its own .bin is read as the .txt (the mod is made for -txt), not
+    // shadowed by the base game's .bin.
+    d2d::mpq::Stack mod_layers;
+    for (auto mod = mod_list().rbegin(); mod != mod_list().rend(); ++mod) push_mod(mod_layers, *mod);
     std::unordered_map<std::string, std::vector<std::byte>> served;
     for (const auto& [name, table_bins] : by_txt) {
         const auto txt = file(excel(name, "txt"));
         if (!txt) continue;
+        if (!mod_list().empty() && mod_layers.try_read(excel(name, "txt"))
+            && std::ranges::none_of(table_bins, [&](const auto& bin) { return mod_layers.try_read(excel(bin.spec->name, "bin")).has_value(); }))
+            continue;
         try {
             served.emplace(excel(name, "txt"), d2d::txtbin::to_txt(d2d::txtbin::read(table_bins, d2d::txtbin::as_written(*txt, name), sources, name)));
         } catch (const std::exception& error) {
@@ -2133,6 +2192,9 @@ std::optional<GameData> open_game_data(const fs::path& data_dir, const fs::path&
             mpqs.push(path);
             d2d::log::info("  Loading: {} {} bytes", path.filename().string(), fs::file_size(path));
         };
+        // Fork (mods): data mods rank above even the patch, the last in
+        // load order highest (it was loaded last, so it overrides).
+        for (auto mod = mod_list().rbegin(); mod != mod_list().rend(); ++mod) push_mod(mpqs, *mod);
         // -direct: Storm's open (FUN_00419980; FUN_004192f0 opens what the search finds, a loose
         // file or an archive member, the rest StormLib's) takes flag bit 0 from
         // DAT_00779058, the switch's byte (+0x204) as FUN_00406870 sets it,

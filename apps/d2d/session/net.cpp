@@ -184,6 +184,7 @@ void ClientSession::net_step_missiles() {
 // NPC talk and trade stay local (the host's gold and items don't follow);
 // belt, item moves, stat and skill points aren't sent: net-join-plan.md M9.
 auto ClientSession::send(const Command& command) -> void {
+        if (spectating) return;   // fork: a spectator's commands go nowhere (couch_views.cpp)
         // A pick-up asks for the hand while the inventory's open (C->S 0x16's third word,
         // FUN_00480930 0x480afd: FUN_004538d0(1)). game.exe's client reads it as it sends,
         // once up to the item; d2d's host walks the player there, so it's read at the click.

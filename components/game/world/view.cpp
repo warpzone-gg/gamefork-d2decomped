@@ -245,8 +245,16 @@ auto World::view() const -> View {
                 }
                 return room >= 0 && std::ranges::contains(client_rooms, std::pair<const Level*, int>{ holder, room });
             };
+            // Fork: the split view draws every local player's surroundings from the one View.
+            const auto in_reach = [&](const Monster& monster) {
+                if (in_client_rooms(monster)) return true;
+                if (!split_view || actor->own_screen) return false;
+                return std::ranges::any_of(players, [&](const auto& player) {
+                    return !player->own_screen && here(*player) && std::abs(monster.unit.x - player->player.x) < kSplitReach && std::abs(monster.unit.y - player->player.y) < kSplitReach;
+                });
+            };
             for (const auto& monster : fight.monsters)
-                if (!monster.gone && in_client_rooms(monster)) {
+                if (!monster.gone && in_reach(monster)) {
                     view.monsters.push_back(monster);
                     view.monsters.back().npc.colour = monster_colour(monster);
                 }

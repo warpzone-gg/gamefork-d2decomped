@@ -82,6 +82,11 @@ void DebugVerbs::add_net() {
         }
         return out + "ok\n";
     });
+    add("parties", [this](const Args& /*args*/) -> Reply {   // fork (couch tests): every player in the game, anywhere: name, party id (-1 none)
+        std::string out;
+        session.world.each_player_anywhere([&](const auto& player) { out += std::format("{}\t{}\n", player.character.name, player.party); });
+        return out + "ok\n";
+    });
     add("roster", [this](const Args& /*args*/) -> Reply {   // the joining pads' rosters: seat, stage, pick, entries (* greyed)
         std::string out;
         for (const auto& coop_player : session.coop) {

@@ -228,9 +228,9 @@ auto ClientSession::enter() -> void {
         light_quality.rate = {};                     // a game's start sets 0x7a04a8 to 25 (lighting.md); the level carries over
         light_quality.counting = false;
         bool run_at_start = false;
-        if (!cfg_file.empty()) {                  // FUN_004567f0: open unless the registry's "Mini Panel" reads nonzero
+        if (!options_file.empty()) {                  // FUN_004567f0: open unless the registry's "Mini Panel" reads nonzero
             d2d::userdir::Config cfg;
-            d2d::userdir::load_cfg(cfg_file, cfg);
+            d2d::userdir::load_cfg(options_file, cfg);
             mini.open = mini_panel::opens(cfg["mini_panel"]);
             life_text = cfg["show_hp_text"] == "1";   // FUN_004967f0: the registry's Show HP / MP Text
             mana_text = cfg["show_mp_text"] == "1";
@@ -293,8 +293,8 @@ auto ClientSession::new_game() -> void {
 // FUN_0047e750 (from the game's UI end, FUN_00453de0) writes the run toggle
 // to the registry's "Always Run" beside FUN_0047f130's "Mini Panel".
 auto ClientSession::game_ended() -> void {
-        if (!cfg_file.empty() && !d2d::userdir::save_cfg(cfg_file, { { "mini_panel", mini_panel::saved(game_menu.restore_mini) },
-                                                                     { "always_run", always_run::saved(view.running, run_held) } }))
+        if (!options_file.empty() && !d2d::userdir::save_cfg(options_file, { { "mini_panel", mini_panel::saved(game_menu.restore_mini) },
+                                                                             { "always_run", always_run::saved(view.running, run_held) } }))
             d2d::log::warn("d2d.cfg: mini_panel and always_run not saved");
     }
 

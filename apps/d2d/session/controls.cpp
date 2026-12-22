@@ -115,7 +115,7 @@ auto ClientSession::accept_controls() -> void {
         save_keys(true);
         if (controls.click_rows && controls.clicks != click_keys) {   // d2d's click keys: d2d.cfg, not the .key
             click_keys = controls.clicks;
-            if (!cfg_file.empty() && !d2d::userdir::save_cfg(cfg_file, { { "click_attack", keys::click_text(click_keys[keys::kClickAttack]) },
+            if (!options_file.empty() && !d2d::userdir::save_cfg(options_file, { { "click_attack", keys::click_text(click_keys[keys::kClickAttack]) },
                                                                         { "click_skill", keys::click_text(click_keys[keys::kClickSkill]) } }))
                 d2d::log::warn("d2d.cfg: the click keys not saved");
         }
@@ -123,7 +123,7 @@ auto ClientSession::accept_controls() -> void {
         if (!(controls.pad == pad_config)) {
             set_pad_config(controls.pad);
             pad_config_changed = true;
-            if (!cfg_file.empty() && !d2d::userdir::save_cfg(cfg_file, pad::save_config(pad_config))) d2d::log::warn("d2d.cfg: the pad's settings not saved");
+            if (!options_file.empty() && !d2d::userdir::save_cfg(options_file, pad::save_config(pad_config))) d2d::log::warn("d2d.cfg: the pad's settings not saved");
         }
     }
 

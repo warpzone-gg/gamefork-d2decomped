@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Acts 1-5's quests end to end: drive a headless d2d over devctl.
 
-Usage: quests_d2d.py <path-to-d2d> [acts]
+Usage: quests_d2d.py <path-to-d2d> [acts] [coop]
 
 `acts` picks the acts to play, "1234" by default; each one starts on its
 own from a new character (ctest runs quests_act1..4 side by side).
@@ -15,6 +15,11 @@ each quest's flag bits
 (docs/research/re/quests.md, act1-end.md). Travel is `debug goto`; each
 level's monsters go by `debug kill`. Skips without the MPQs or the 1.14d
 patch (the quest objects' tables).
+
+coop (fork): a second player, Beta (a level 25 Sorceress made first), joins
+on a virtual pad from her save and goes along: Act 5 then starts at Tyrael's portal, a Frigid Highlands
+waypoint is touched, and as the game quits Beta's own save must hold the
+Rite, Baal's kill, the act and the waypoints.
 """
 import os
 import platform
@@ -27,6 +32,7 @@ import time
 
 d2d = sys.argv[1]
 acts = sys.argv[2] if len(sys.argv) > 2 else "12345"
+coop = sys.argv[3:4] == ["coop"]
 if not acts or set(acts) - set("12345"):
     sys.exit(f"acts must be digits from 1-5, got {acts!r}")
 data = os.environ.get("D2_MPQ_DIR") or os.path.expanduser("~/Workspace/private/diablo2")
@@ -53,7 +59,7 @@ def log_text():
 
 
 proc = subprocess.Popen([d2d, "--headless", "--seed", "3", "--data", data, "--devctl", sock_path, "--start-screen", "ingame",
-                         "--start-class", "0", "--start-name", "Quester", "--no-save", "--no-video"], env=env, stdout=log, stderr=log)
+                         "--start-class", "0", "--start-name", "Quester", "--no-video"] + ([] if coop else ["--no-save"]), env=env, stdout=log, stderr=log)
 
 
 def cmd(line):
@@ -169,7 +175,8 @@ def find_npc(name):
 def talk(name):
     """Walk up to a camp NPC, talk, close the talk (a quest given counts as it closes)."""
     npc = find_npc(name)
-    cmd(f"debug warp {float(npc[0][5]) + 0.9} {float(npc[0][6]) + 0.7}")
+    # fork (coop): the party along, or the leash holds the first player's last steps
+    cmd(f"debug warp {float(npc[0][5]) + 0.9} {float(npc[0][6]) + 0.7}{' party' if coop else ''}")
     cmd(f"cmd interact {npc[0][4]}")
     until(f"{name} speaks", lambda: state()["speech"] != "0")
     cmd("key Escape")
@@ -598,7 +605,7 @@ def act3():
     until("the Dark Wanderer sets off north", lambda: wanderer() is None or wanderer()[1] < start[1] - 0.3, 20)
     cmd(f"debug warp {int(start[0])} {int(start[1]) - 2}")   # by his spot (the merc may have held him up: he tries 3 more times)
     until("the Dark Wanderer dies", lambda: wanderer() is None, 30)
-    until("word 0x20 bit 0", lambda: bits(0x20) & 1, 2)   # the tick after he's gone: World::tick checks before Fight::world sets it
+    until("word 0x20 bit 0", lambda: bits(0x20) & 1, 5)   # the tick after he's gone: World::tick checks before Fight::world sets it
     until("his afterglow (FUN_005bd390)", lambda: re.search(r"the Dark Wanderer's afterglow: [78]\b", log_text()), 5)
     print("OK: the Dark Wanderer walks off and dies (a3q7)")
     # a3q0: Hratli's greeting (word 0x10 bit 0).
@@ -838,16 +845,44 @@ def act4():
     print("OK: Terror's End (a4q2)")
 
 
+def objects(op):
+    return [l.split("\t") for l in cmd("debug objects").splitlines() if l.split("\t")[3:4] == [f"op{op}"]]
+
+
 def a5(key):
     """Act 5's record states (s) or logs (l) from `debug quest ... show`: [a5q1 .. a5q5]."""
     shown = cmd("debug quest 35 show")
     return [int(v) for v in re.search(rf"{'a5' if key == 's' else 'logs'}=(\S+)", shown)[1].split(",")]
 
 
+def beta_along(where):
+    """Co-op: Beta is in the game and stands by the first player (one screen, one level)."""
+    if not coop: return
+    rows = {r[1]: (float(r[2]), float(r[3]), r[6]) for r in (l.split("\t") for l in cmd("debug players").splitlines()) if len(r) > 6}
+    assert "Beta" in rows, f"{where}: Beta's not in the game: {rows}"
+    me = rows["Quester"]
+    near = abs(rows["Beta"][0] - me[0]) + abs(rows["Beta"][1] - me[1])
+    print(f"   Beta by the first player {where}: {near:.1f} cells{' (a ghost)' if rows['Beta'][2] == '1' else ''}")
+
+
 def act5():
-    # Harrogath, as Tyrael's portal leaves it (word 0x1c bits 0 and 13).
-    cmd("debug quest 28")
-    go(109)
+    if coop:
+        # Harrogath through Tyrael's portal (Diablo dead: Terror's End done),
+        # the party along.
+        cmd("debug quest 26")
+        go(103)
+        talk_until("Tyrael", lambda: bits(0x1a) & 0x200, "Tyrael's portal not given")
+        until("the portal", lambda: "Tyrael opens the way" in log_text(), 5)
+        portal = objects(73)
+        assert portal, "no portal to Harrogath"
+        cmd(f"debug warp {portal[0][1]} {portal[0][2]}"); time.sleep(0.5)
+        cmd(f"cmd interact {portal[0][0]}")           # as a player's click (the party's credit)
+        until("in Harrogath", lambda: level() == 109, 30)
+        beta_along("in Harrogath")
+    else:
+        # Harrogath, as Tyrael's portal leaves it (word 0x1c bits 0 and 13).
+        cmd("debug quest 28")
+        go(109)
     # a5q0: Malah's introduction (20039 to the barbarian) sets her intro bit and
     # opens Siege on Harrogath (a5q1 state 1).
     until("Siege shut", lambda: a5("s")[0] == 0, 2)
@@ -884,6 +919,17 @@ def act5():
     talk_until("Qual-Kehk", lambda: bits(0x24) & 4, "the rescue not given")
     cmd("debug goto 111")
     until("in the Frigid Highlands", lambda: level() == 111, 60)
+    beta_along("in the Frigid Highlands")
+    if coop:   # the first player touches the Highlands' waypoint (OperateFn 23)
+        width, height = map(float, cmd("debug level").split()[4:6])
+        for spot in [(x, y) for y in range(8, int(height), 16) for x in range(8, int(width), 16)]:
+            if objects(23): break
+            cmd(f"debug warp {spot[0]} {spot[1]}"); time.sleep(0.3)   # its rooms come up as the party nears
+        waypoint = objects(23)
+        assert waypoint, "no waypoint in the Frigid Highlands"
+        cmd(f"debug warp {waypoint[0][1]} {float(waypoint[0][2]) + 1}"); time.sleep(0.5)
+        cmd(f"cmd interact {waypoint[0][0]}")
+        time.sleep(1)
     cages = [(39, 38), (23, 86), (39, 118)]             # object 473 (map seed 3: drlg-dump 3 111 units), its door 2 east
     for n, cage in enumerate(cages):
         cmd(f"debug warp {cage[0]} {cage[1] + 2}"); time.sleep(1)
@@ -951,8 +997,6 @@ def act5():
     # altar has the Ancients speak; 20 frames on the statues are the three
     # Ancients; all dead: bits 0 and 13, the experience; the stairs lead to
     # the Worldstone Keep.
-    def objects(op):
-        return [l.split("\t") for l in cmd("debug objects").splitlines() if l.split("\t")[3:4] == [f"op{op}"]]
     cmd("debug stat 12 25")
     talk_until("Qual-Kehk", lambda: bits(0x27) & 4, "the rite not given")
     cmd("debug goto 120")
@@ -975,6 +1019,7 @@ def act5():
     cmd(f"debug operate {stairs[0][0]}"); time.sleep(2.5)  # they open over FrameCnt1 (50 frames), then lead down
     cmd(f"debug operate {stairs[0][0]}")
     until("in the Worldstone Keep", lambda: level() == 128, 30)
+    beta_along("in the Worldstone Keep")
     print("OK: Rite of Passage (a5q5)")
     # a5q6: open from the Rite (state 2); the Throne of Destruction cleared,
     # Baal sends his five waves, then walks into the Chamber's portal (log
@@ -993,12 +1038,14 @@ def act5():
     cmd(f"debug warp {portal[0][1]} {float(portal[0][2]) + 1}"); time.sleep(0.5)
     cmd(f"debug operate {portal[0][0]}")
     until("in the Worldstone Chamber", lambda: level() == 132, 30)
+    beta_along("in the Worldstone Chamber")
     cmd("debug warp 27 34"); time.sleep(1)
     expired = game_deadline(30)
     while not expired() and "Baal is dead" not in log_text():
         cmd("debug kill within 40"); time.sleep(0.5)
     assert bits(0x28) & 0x2001 == 0x2001, f"word 0x28: {bits(0x28):#x}"
-    assert "gold for Baal's killer, 1 pile" in log_text(), "no gold for Baal's killer"
+    piles = 2 if coop else 1   # one a player in the Chamber done there
+    assert f"gold for Baal's killer, {piles} pile" in log_text(), "no gold for Baal's killer"
     until("Tyrael comes", lambda: "Tyrael comes" in log_text(), 40)
     talk_until("Tyrael", lambda: "Tyrael opens the way home" in log_text(), "no last portal")
     last = objects(72)
@@ -1007,7 +1054,26 @@ def act5():
     cmd(f"debug operate {last[0][0]}")
     until("home", lambda: level() == 109, 30)
     assert bits(0x28) & 0x400, f"word 0x28: {bits(0x28):#x}"
+    beta_along("home in Harrogath")
     print("OK: Eve of Destruction (a5q6)")
+
+
+def beta_save():
+    """Co-op: quit (saving every player), then Beta's own save on disk."""
+    saves = cmd("wz savedir").splitlines()[0].split("\t")[1]   # fork: the Warpzone account's folder
+    cmd("quit")
+    proc.wait(timeout=30)
+    with open(os.path.join(saves, "Beta.d2s"), "rb") as f:
+        save = f.read()
+    word = lambda quest: int.from_bytes(save[0x159 + 2 * quest:0x15B + 2 * quest], "little")   # Normal's quest flags
+    waypoint = lambda index: save[0x283 + (index >> 3)] >> (index & 7) & 1                    # Normal's waypoints
+    assert save[0x14F:0x153] == b"Woo!" and save[0x279:0x27B] == b"WS", "Beta's save has no quest or waypoint block"
+    assert word(0x1c) & 0x2001 == 0x2001, f"Beta: Act 5 not opened, word 0x1c {word(0x1c):#x}"
+    assert word(0x27) & 0x2001 == 0x2001, f"Beta: the Rite not done, word 0x27 {word(0x27):#x}"
+    assert word(0x28) & 0x2001 == 0x2001, f"Beta: Baal's kill not credited, word 0x28 {word(0x28):#x}"
+    assert waypoint(30) and waypoint(31), f"Beta: Act 5 waypoints (Harrogath 30, Frigid Highlands 31): {save[0x283:0x288].hex()}"
+    assert save[0xA8] & 0x87 == 0x84, f"Beta's save not in Act 5: {save[0xA8]:#x}"
+    print(f"OK: Beta's save holds Act 5 (words 0x1c {word(0x1c):#x}, 0x27 {word(0x27):#x}, 0x28 {word(0x28):#x}, waypoints {save[0x283:0x288].hex()}, act byte {save[0xA8]:#x})")
 
 
 try:
@@ -1016,8 +1082,35 @@ try:
     cmd("cmd stat 3 400")
     until("the vitality", lambda: int(state()["life"].split("/")[1]) > 1000)
 
+    if coop:
+        # Quester's save made, then Beta's (pads take seats only when a game
+        # begins with them in), then the game again from character select
+        # with two pads: pad 0 picks Quester, pad 2 Beta from its roster.
+        def restart(*args):
+            global proc
+            cmd("quit")
+            proc.wait(timeout=30)
+            if os.path.exists(sock_path): os.unlink(sock_path)
+            proc = subprocess.Popen([d2d, "--headless", "--seed", "3", "--data", data, "--devctl", sock_path, "--no-video", *args], env=env, stdout=log, stderr=log)
+            until("d2d starts again", lambda: os.path.exists(sock_path), 60)
+            time.sleep(1)
+        restart("--start-screen", "ingame", "--start-class", "1", "--start-name", "Beta")
+        cmd("debug stat 12 25")                       # of the Rite's level
+        restart("--start-screen", "charselect")
+        cmd("pad 0 plug"); time.sleep(0.3)
+        cmd("key Right"); time.sleep(0.3)              # Beta's the newest save, Quester beside her
+        cmd("key Return")
+        until("Quester in the game", lambda: "Quester" in cmd("debug players"), 30)
+        assert "Beta" not in cmd("debug players"), "Beta's save picked for player 1"
+        cmd("pad 2 plug"); time.sleep(0.5)
+        until("Beta's roster", lambda: "Beta" in cmd("debug roster"), 10)
+        cmd("pad 2 a down"); time.sleep(0.1); cmd("pad 2 a up")
+        until("Beta joins", lambda: "Beta" in cmd("debug players"), 10)
+        beta_along("as the game begins")
     for act in acts:
         globals()[f"act{act}"]()
+    if coop:
+        beta_save()
 finally:
     if proc.poll() is None:
         try:

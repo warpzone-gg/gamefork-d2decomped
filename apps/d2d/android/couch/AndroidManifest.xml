@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Fork (Diablo 2 Couch): the Warpzone APK, scripts/build-android.sh. No Qt
+     launcher: the Warpzone launcher installs, updates and starts the game.
+     StartActivity (the launch activity, what the launcher starts) copies the
+     game files in once and starts SDL's activity, GameActivity, in a process
+     of its own (:game), so a new start from the launcher can restart it.
+     INTERNET for rooms, sync and fault reports. No storage permission: the
+     MPQs sit in the app's own folder, copied from a folder the player picks. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="gg.warpzone.diablo2_couch">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-feature android:glEsVersion="0x00020000" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+    <application
+        android:label="Diablo 2 Couch"
+        android:icon="@mipmap/ic_launcher"
+        android:hasCode="true"
+        android:extractNativeLibs="false"
+        android:hardwareAccelerated="true"
+        android:appCategory="game"
+        android:isGame="true">
+        <activity android:name="gg.warpzone.diablo2_couch.StartActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name="gg.warpzone.diablo2_couch.GameActivity"
+            android:exported="false"
+            android:process=":game"
+            android:launchMode="singleInstance"
+            android:alwaysRetainTaskState="true"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+    </application>
+</manifest>

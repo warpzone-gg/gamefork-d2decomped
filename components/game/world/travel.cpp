@@ -357,8 +357,12 @@ auto World::leave_town(const Level* from) -> void {
 // The save's act (its difficulty byte: 0x80 and the act in the low bits):
 // game.exe starts the next game in that act's town.
 auto World::set_act(int act) -> void {
-        auto& difficulty = actor->character.header.difficulty[std::size_t(std::clamp(actor->character.header.active_difficulty(), 0, 2))];
-        difficulty = std::uint8_t((difficulty & ~7) | 0x80 | act);
+        const auto mark = [act](Player& player) {
+            auto& difficulty = player.character.header.difficulty[std::size_t(std::clamp(player.character.header.active_difficulty(), 0, 2))];
+            difficulty = std::uint8_t((difficulty & ~7) | 0x80 | act);
+        };
+        mark(*actor);
+        for (auto& player : players) if (player.get() != actor) mark(*player);   // fork (couch): the party's in that act too
     }
 
 // Each arrival in a town from another level (FUN_005380d0 -> FUN_00537340, not

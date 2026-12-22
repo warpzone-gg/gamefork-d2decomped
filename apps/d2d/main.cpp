@@ -18,6 +18,9 @@
 #include "audio/audio.hpp"
 #include "build_info.hpp"
 #include "common.hpp"
+#include "couch_online.hpp" // fork: online co-op through a Warpzone room
+#include "couch_wz.hpp"     // fork: the Warpzone baseline
+#include "fault_send.hpp"   // fork: Warpzone fault reports
 #include "devctl/verbs.hpp"
 #include "frontend/cinematics_rules.hpp"
 #include "frontend/frontend.hpp"
@@ -49,6 +52,7 @@
 #include <d2s_items.hpp>
 #include <d2s_write.hpp>
 #include <devctl.hpp>
+#include <fault_report.hpp>
 #include <install.hpp>
 #include <join.hpp>
 #include <lan.hpp>
@@ -418,6 +422,8 @@ static std::string localized_video(const d2d::mpq::Stack& mpqs, int language, st
 }
 
 static fs::path    g_user_dir;
+static fs::path    g_progress_dir;            // fork: cinematics_seen, beside the account's saves (couch_wz.hpp)
+static d2d::userdir::Config g_machine_cfg;    // fork: d2d.cfg as loaded (global -> ./ -> user)
 static pad::Config g_pad_config;          // d2d.cfg pad_* (gamepad_map.hpp load_config)
 static std::array<int, 6> g_automap_options{ 0, 0, 1, 1, 1, 0 };   // d2d.cfg automap_mode/fade/center/party/names/left (game.exe's registry)
 static bool        g_pad_controls = true;
@@ -447,6 +453,9 @@ static std::string   g_lan_connect;        // --connect: char-select's OK joins 
 static int           g_lan_host_port = 0;   // --host: d2d players join this game over the LAN (lan-host.md); 0 off
 static std::string   g_cli_lan_connect;    // --connect's and --host's own, what SINGLE PLAYER goes back to
 static int           g_cli_lan_host_port = 0;
+static std::string   g_watch;              // fork: --watch (or a Warpzone room's Watch): character select joins this d2d host as a spectator
+static int           g_watch_tries = 0;    // fork: attempts so far (a room's stream can take a while)
+static std::uint64_t g_watch_next_ms = 0;
 static std::string   g_last_tcp_ip;         // d2d.cfg last_tcp_ip: the join box's start (game.exe's LastTcpIp)
 static fs::path      g_game_exe;            // --game-exe: its tables (the codec's, read at runtime)
 static bool          g_seed_fixed = false;  // --seed
@@ -462,6 +471,8 @@ static bool        g_touch_controls = true;   // phones and tablets start on tou
 #else
 static bool        g_touch_controls = false;
 #endif
+static std::atomic<bool> g_in_background{false};   // fork: Android paused the app (run_windowed's event watch)
+static fs::path    g_session_mark;       // fork: the user dir of a session marked running (couch/fault_report.hpp), else empty
 static bool        g_fullscreen = false; // d2d.cfg fullscreen = 1 (Alt+Enter flips and saves it)
 static bool        g_widescreen = false; // d2d.cfg widescreen = 1 / --widescreen: the game view widens to the window
 static int         g_forced_view_w = 0;  // --view-width: the widescreen width, else the window's aspect
@@ -527,6 +538,31 @@ inline void pace_frame(std::uint64_t frame_start_ns, FrameBudget budget) {
     }
 }
 
+// Fork: the player's options (wz::is_option_key: automap, mini panel, click
+// keys, the pad's settings). Without a Warpzone account d2d.cfg's; with one
+// its own options.cfg beside its saves, and d2d.cfg keeps the machine's.
+static fs::path g_options_file;
+static void read_options() {
+    auto cfg = g_machine_cfg;
+    if (g_options_file.filename() == wz::kOptionsFile) {
+        std::erase_if(cfg, [](const auto& entry) { return wz::is_option_key(entry.first); });
+        d2d::userdir::load_cfg(g_options_file, cfg);
+    }
+    {
+        std::vector<std::string> problems;
+        g_pad_config = pad::load_config([&](const char* key) { const auto found = cfg.find(key); return found == cfg.end() ? nullptr : &found->second; }, problems);
+        g_click_bindings = keys::click_load(cfg["click_attack"], cfg["click_skill"]);
+        for (const auto& problem : problems) d2d::log::warn("{}: {}", g_options_file.filename().string(), problem);
+    }
+    {
+        static constexpr std::array<std::pair<const char*, int>, 6> kAutomapKeys = { { { "automap_mode", 1 }, { "automap_fade", 3 }, { "automap_center", 1 },
+                                                                                       { "automap_party", 1 }, { "automap_names", 1 }, { "automap_left", 1 } } };
+        g_automap_options = { 0, 0, 1, 1, 1, 0 };
+        for (std::size_t option = 0; option < kAutomapKeys.size(); ++option)
+            if (cfg.contains(kAutomapKeys[option].first)) g_automap_options[option] = std::clamp(std::atoi(cfg[kAutomapKeys[option].first].c_str()), 0, kAutomapKeys[option].second);
+    }
+}
+
 // Map the window safe area into the centre 800-wide touch band (logical px).
 // Widescreen spare columns live outside that band; touch input and draw_touch
 // stay 800-wide, so insets are only within [0, 800].
@@ -563,7 +599,7 @@ void apply_safe_inset(const Window& win) {
 int run_windowed(std::vector<std::uint8_t>& framebuffer,
                  std::optional<Scene>& scene,
                  std::future<std::string>& loading,
-                 const fs::path& save_dir,
+                 fs::path save_dir,   // fork: a seat-1 account switch swaps it (couch_wz)
                  d2d::devctl::Channel& channel,
                  std::atomic<std::uint64_t>& frame_count,
                  std::atomic<bool>& quit) {
@@ -582,6 +618,24 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
         d2d::log::error("SDL_Init: {}", SDL_GetError());
         return 1;
     }
+#ifdef __ANDROID__
+    // Fork: Android ends a game in the background without a word (swiped
+    // away, memory, the launcher's restart), so the session counts as ended
+    // there and runs again when it comes back; only a fault in front is a
+    // crash. A watch: SDL blocks in its pump while paused, before the loop
+    // would see the event.
+    // The watchdog is quiet meanwhile (SDL's pump blocks: no frame is stuck).
+    SDL_AddEventWatch([](void*, SDL_Event* event) {
+        if (event->type == SDL_EVENT_DID_ENTER_BACKGROUND) {
+            g_in_background = true;
+            if (!g_session_mark.empty()) d2d::couch::fault::end(g_session_mark);
+        } else if (event->type == SDL_EVENT_WILL_ENTER_FOREGROUND) {
+            if (!g_session_mark.empty()) d2d::couch::fault::mark(g_session_mark, d2d::build::kVersion);
+            g_in_background = false;
+        }
+        return true;
+    }, nullptr);
+#endif
     // A pad is optional: without gamepad support d2d plays with keyboard and mouse as before.
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) d2d::log::warn("gamepad support unavailable: {}", SDL_GetError());
     const int sdl_v = SDL_GetVersion();
@@ -688,7 +742,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
     if (scene && !video_mpqs.empty() && g_video && (g_start_screen.empty() || g_start_screen == "video")) {
         video_queue = { R"(Data\Local\Video\New_BLIZ640x480.bik)", R"(Data\Local\Video\BlizNorth640x480.bik)" };
         std::string seen;
-        if (std::ifstream file(g_user_dir / "cinematics_seen"); file) std::getline(file, seen, '\0');
+        if (std::ifstream file(g_progress_dir / "cinematics_seen"); file) std::getline(file, seen, '\0');
         const std::string& intro = cinematic_video[0];
         const std::string& xintro = cinematic_video[5];
         std::string mark;
@@ -701,8 +755,8 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
         }
         if (!mark.empty()) {
             std::error_code error;
-            fs::create_directories(g_user_dir, error);
-            std::ofstream(g_user_dir / "cinematics_seen", std::ios::app) << mark << '\n';
+            fs::create_directories(g_progress_dir, error);
+            std::ofstream(g_progress_dir / "cinematics_seen", std::ios::app) << mark << '\n';
         }
         screen = Screen::Video;
     }
@@ -716,7 +770,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
     EndgameUI endgame;
     auto read_seen = [&] {
         std::string seen;
-        if (std::ifstream file(g_user_dir / "cinematics_seen"); file) std::getline(file, seen, '\0');
+        if (std::ifstream file(g_progress_dir / "cinematics_seen"); file) std::getline(file, seen, '\0');
         return seen;
     };
     CinematicsUI cin_ui = scene ? cinematics_ui(*scene, cinematics_unlocked(read_seen())) : CinematicsUI{};
@@ -863,15 +917,17 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
     };
     // The characters' saves (character_store.hpp): the World writes through
     // it when the player leaves the game or quits; the roster is read again.
-    const CharacterStore characters{ save_dir, scene && scene->item_tables ? &*scene->item_tables : nullptr };
+    // Fork: not const as upstream's, an account switch moves its dir (couch.take_save_dir).
+    CharacterStore characters{ save_dir, scene && scene->item_tables ? &*scene->item_tables : nullptr };
     session.world.characters = g_no_save ? nullptr : &characters;
     session.world.autoloot_gold = g_autoloot;
     session.world.direct_casts = g_direct_casts;
     session.world.dismiss_effects = g_dismiss_effects;
     if (!g_no_save) {
         session.cfg_file = g_user_dir / "d2d.cfg";
+        session.options_file = g_options_file;                  // fork: the player's options (read_options)
         d2d::userdir::Config cfg;
-        d2d::userdir::load_cfg(session.cfg_file, cfg);
+        d2d::userdir::load_cfg(session.options_file, cfg);
         session.hireling_hint = cfg["popup_hireling"] != "1";   // FUN_004939b0 reads the registry's PopupHireling each game
     }
     if (g_click_keys) session.click_keys = g_click_bindings;
@@ -919,7 +975,8 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
             const auto now = std::uint32_t(SDL_GetTicks());
             const auto beat = heartbeat_ms.load(std::memory_order_relaxed);
             const auto since = now - beat;
-            if (since >= 1000 && (now - last_reported) >= 1000) {
+            if (g_in_background.load(std::memory_order_relaxed)) heartbeat_ms.store(now, std::memory_order_relaxed);
+            else if (since >= 1000 && (now - last_reported) >= 1000) {
                 const auto phase = current_phase.load(std::memory_order_relaxed);
                 d2d::log::error("MAIN STUCK: {} ms in phase='{}' (frame not advancing)",
                                 since, main_phase_name(phase));
@@ -936,6 +993,9 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
 
     // Input, debug and state verbs for scripted tests (devctl/verbs.hpp).
     register_game_verbs(channel, win, screen, csu, character, session, scene, audio);
+    // Fork: the Warpzone baseline (couch_wz.hpp): accounts, sync, warp menu.
+    wz::Couch couch(save_dir, g_no_save);
+    channel.on("wz", [&](const std::vector<std::string>& args) { return couch.devctl(args, session); });
 
     while (!quit) {
         // Signal-driven quit — Ctrl-C / SIGTERM. The atomic write from
@@ -948,7 +1008,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
         // switch itself shows up there.
         if (const bool want = screen == Screen::CharCreate || (screen == Screen::InGame && (session.chat_typing || session.coop_typing() || session.gold_box))
                                || (screen == Screen::CharSelect && lobby.typing())
-                           || (screen == Screen::TcpIp && tcpip.box_open); want != text_active) {
+                           || (screen == Screen::TcpIp && tcpip.box_open) || couch.typing(); want != text_active) {   // fork: couch.typing()
             if (want) {
                 // The field being typed in, so Steam's keyboard opens clear of it.
                 const int side = screen == Screen::InGame ? (win.view_w - int(kScreenWidth)) / 2 : 0;
@@ -1043,6 +1103,14 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
                 }
             }
             gamepads.handle_event(event);
+            // Fork: what the player uses now, for the hints' glyphs.
+            if (event.type == SDL_EVENT_KEY_DOWN && !back_key) wz::input_key();
+            if ((event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) || event.type == SDL_EVENT_KEY_UP) couch.key_event(event.key.key, event.type == SDL_EVENT_KEY_DOWN);
+            else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) couch.key_event(SDLK_UNKNOWN, false);
+            else if (event.type == SDL_EVENT_MOUSE_MOTION) wz::input_mouse(event.motion.xrel, event.motion.yrel, false);
+            else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) wz::input_mouse(0, 0, true);
+            else if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) wz::input_pad(gamepads.family(event.gbutton.which));
+            else if (event.type == SDL_EVENT_GAMEPAD_ADDED || event.type == SDL_EVENT_GAMEPAD_REMOVED) wz::input_pad_plugged(gamepads.family(event.gdevice.which), event.type == SDL_EVENT_GAMEPAD_ADDED);
             const bool touch_mouse = (event.type == SDL_EVENT_MOUSE_MOTION && event.motion.which == SDL_TOUCH_MOUSEID)
                 || ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) && event.button.which == SDL_TOUCH_MOUSEID);
             const bool touch_busy = session.touch_enabled && (session.touch_fingers > 0 || session.touch_pointer.active || session.touch_sheet.open);
@@ -1080,6 +1148,59 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
         // The right button is held while a source holds it: the physical button or a Right-hand Skill key.
         if (mouse.rdown && !(SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_RMASK) && !(session.click_keys_on && std::ranges::any_of(session.click_keys[keys::kClickSkill], key_held)))
             mouse.rdown = false;
+        // Fork: the Warpzone layer first (couch_wz.hpp): warp start, warp menu,
+        // sync questions, account names; it may take this frame's input.
+        if (couch.typing()) { couch.text(text_this_frame, backspace_this_frame); text_this_frame.clear(); backspace_this_frame = false; }
+        {
+            wz::Couch::Frame wz_frame{ screen, keys_this_frame, mouse, gamepads, scene ? &*scene : nullptr, session, lobby, csu, coop_game,
+                [&](int seat) { return !seats.used(seat) ? -1 : seats.present(seat) ? seats.pad(seat) : -2; },
+                [&](int seat) {
+                    if (seat > 0) { seats.release(seat); session.coop_leave(seat); return; }
+                    if (const int next = session.lead_leaves(); next > 0) { seats.swap(0, next); seats.release(next); }
+                },
+                [&](int pad) {
+                    for (const auto& one : gamepads.pads()) if (int(one.id) == pad && !one.built_in) take_seat(one);
+                },
+                std::uint32_t(SDL_GetTicks()),
+                [&](const std::string& name) {   // the first warp with no hero: d2d's default class, as char-create's OK makes one
+                    if (!scene || fs::exists(characters.path(name))) return -1;
+                    auto made = made_character(*scene, kUiToSaveClass[0], name, false, true, session.rng);
+                    if (const auto why = characters.save(made.header, made.stats, made.items); !why.empty()) { d2d::log::warn("{}: {}", name, why); return -1; }
+                    load_saves(*scene, save_dir);
+                    const auto found = std::ranges::find(scene->saves, name, &d2d::d2s::Header::name);
+                    return found == scene->saves.end() ? -1 : int(found - scene->saves.begin());
+                } };
+            couch.frame(wz_frame);
+            if (couch.quit_now) quit = true;
+            // Fork: seat 1 took another account: its saves and options (couch_wz.hpp).
+            if (fs::path dir; screen != Screen::InGame && couch.take_save_dir(dir)) {
+                save_dir = dir;
+                characters.dir = dir;
+                if (!g_no_save) session.key_dir = dir;
+                g_progress_dir = dir;
+                g_options_file = dir / wz::kOptionsFile;
+                if (!g_no_save) session.options_file = g_options_file;
+                read_options();
+                session.set_pad_config(g_pad_config);
+                session.pad_config_changed = true;                  // the mappers below take it
+                if (g_click_keys) session.click_keys = g_click_bindings;
+                for (int option = 0; option < 5; ++option) session.game_menu.value[4][std::size_t(option) + 1] = g_automap_options[std::size_t(option)];
+                session.automap.left = g_automap_options[5] != 0;
+                d2d::userdir::Config options;
+                d2d::userdir::load_cfg(session.options_file, options);
+                session.hireling_hint = options["popup_hireling"] != "1";
+                if (scene) {
+                    load_saves(*scene, save_dir);
+                    csu.selected = scene->saves.empty() ? -1 : 0;
+                    csu.scroll = 0;
+                }
+            }
+            if (couch.saves_changed && screen == Screen::CharSelect && scene) {
+                load_saves(*scene, save_dir);
+                csu.selected = std::clamp(csu.selected, scene->saves.empty() ? -1 : 0, int(scene->saves.size()) - 1);
+                couch.saves_changed = false;
+            }
+        }
         // A partner's roster name and the keyboard's Enter (Steam's keyboard
         // on a Deck): their character is made, and the Enter is theirs, not
         // player 1's (character select's Enter plays, the game's opens chat).
@@ -1128,7 +1249,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
                     d2d::log::info("co-op: seat {} held", seat);
                 }
                 for (const auto& pad : pad_changes.came) if (!pad.built_in) take_seat(pad);
-                for (const int seat : seats.expire(pad_now)) {
+                for (const int seat : couch.paused() ? std::vector<int>{} : seats.expire(pad_now)) {   // fork: not while the warp menu waits for it
                     if (seat > 0) { session.coop_leave(seat); continue; }
                     // The first player's pad gone for good: the next player leads (or they play on alone).
                     if (const int next = session.lead_leaves(); next > 0) { seats.swap(0, next); seats.release(next); }
@@ -1167,7 +1288,10 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
             const bool lobby_on = g_coop_lobby && screen == Screen::CharSelect && scene && g_join_host.empty() && external_pads.size() >= 2;
             if (lobby_on) {
                 lobby.sync({ external_pads.begin() + 1, external_pads.end() }, csu.selected, g_pad_config);
-                for (auto& lobby_seat : lobby.seats) lobby.input(lobby_seat, gamepads.sample(SDL_JoystickID(lobby_seat.pad)), pad_dt, *scene);
+                for (auto& lobby_seat : lobby.seats) {
+                    lobby_seat.family = gamepads.family(SDL_JoystickID(lobby_seat.pad));   // fork: its glyphs
+                    lobby.input(lobby_seat, gamepads.sample(SDL_JoystickID(lobby_seat.pad)), pad_dt, *scene);
+                }
             } else if (screen != Screen::InGame && screen != Screen::CharSelect) {
                 lobby.seats.clear();
             }
@@ -1639,6 +1763,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
                         std::error_code error;
                         for (const auto& entry : fs::directory_iterator(save_dir, error))
                             if (entry.is_regular_file(error) && entry.path().filename().string().starts_with(prefix)) fs::remove(entry.path(), error);
+                        couch.hero_deleted(scene->saves[std::size_t(csu.selected)].name);   // fork: and its kept copy
                         load_saves(*scene, save_dir);
                         csu.selected = scene->saves.empty() ? -1 : 0;
                         csu.scroll = 0;
@@ -1720,6 +1845,52 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
                     const int row0 = sel / 2 * 2;
                     if (row0 < csu.scroll) csu.scroll = row0;
                     if (row0 > csu.scroll + kSlots - 2) csu.scroll = row0 - (kSlots - 2);
+                }
+                // Fork: a spectator (--watch, a Warpzone room's Watch) goes straight into the host's
+                // game with the hero it watches; the host sends that hero's save after its Welcome.
+                if (!g_watch.empty() && g_watch_tries < 20 && now_ms >= g_watch_next_ms) {
+                    ++g_watch_tries;
+                    g_watch_next_ms = now_ms + 2000;
+                    auto joined = d2d::net::lan::Client::join(g_watch, { .name = {}, .save = {} });
+                    std::optional<d2d::net::lan::Client::Event> welcome, save;
+                    std::string refused = joined ? "" : joined.error();
+                    for (int wait = 0; joined && !(welcome && save) && refused.empty() && wait < 300; ++wait) {
+                        for (auto& reply : joined->poll()) {
+                            if (reply.type == d2d::net::lan::Client::Event::Type::Welcome) welcome = std::move(reply);
+                            else if (reply.type == d2d::net::lan::Client::Event::Type::Save && !save) save = std::move(reply);
+                            else if (reply.type == d2d::net::lan::Client::Event::Type::Refused || reply.type == d2d::net::lan::Client::Event::Type::Lost) refused = reply.reason;
+                        }
+                        if (!(welcome && save)) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    }
+                    auto watched = welcome && save && welcome->info.size() >= 6 ? character_of_bytes(*scene, std::as_bytes(std::span(save->view))) : std::nullopt;
+                    if (!watched) {
+                        d2d::log::warn("watch: try {}: {}", g_watch_tries, refused.empty() ? "no game from the host yet" : refused);
+                        if (g_watch_tries >= 20 || !refused.empty()) {
+                            g_watch_tries = 20;
+                            csu.popup = join_error_text(*scene, { .what = refused.empty() ? "Cannot Connect to Server" : refused, .no_connect = refused.empty() }, true);
+                            csu.popup_return = Screen::CharSelect;
+                        }
+                    } else {
+                        std::uint32_t seed = 0;
+                        for (int shift = 0; shift < 32; shift += 8) seed |= std::uint32_t(welcome->info[std::size_t(shift / 8)]) << shift;
+                        const int difficulty = std::clamp(int(welcome->info[4]), 0, 2);
+                        static_cast<Character&>(character) = std::move(*watched);
+                        character.selected = kSaveClassToUi[character.header.cls];
+                        character.hardcore = character.header.hardcore();
+                        d2d::log::info("watch: watching {} in {}'s game: act {}, map seed {:#x}, difficulty {}", character.name, g_watch, welcome->info[5] + 1, seed, difficulty);
+                        set_map_seed(*scene, seed, difficulty);
+                        character.header.difficulty = {};
+                        character.header.difficulty[std::size_t(difficulty)] = 0x80;
+                        g_watch_tries = 20;                       // once: leaving goes back to character select
+                        session.lan_store = nullptr;
+                        session.world.characters = nullptr;          // nothing of the watched hero is written here
+                        session.spectating = true;
+                        session.lan_client = std::move(*joined);
+                        session.lan_client->send_resync();
+                        screen = Screen::InGame;
+                        session.enter();
+                        break;
+                    }
                 }
                 // OK only enters the game with a save picked.
                 csu.ok_btn.do_switch = csu.selected >= 0;
@@ -1907,14 +2078,14 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
                 } else if (movie >= 1 && movie <= int(kCinematicVideo.size()) && g_video && video_mpqs.contains(cinematic_video[std::size_t(movie - 1)])) {
                     if (read_seen().find(kSeen[std::size_t(movie - 1)]) == std::string::npos) {
                         std::error_code error;
-                        fs::create_directories(g_user_dir, error);
-                        std::ofstream(g_user_dir / "cinematics_seen", std::ios::app) << kSeen[std::size_t(movie - 1)] << '\n';
+                        fs::create_directories(g_progress_dir, error);
+                        std::ofstream(g_progress_dir / "cinematics_seen", std::ios::app) << kSeen[std::size_t(movie - 1)] << '\n';
                     }
                     video_queue = { cinematic_video[std::size_t(movie - 1)] };
                     // LoD's 5 (DAT_007bc9d8): ACT04END, then D2X_INTRO.
                     if (movie == 5 && session.hero.character.header.expansion() && video_mpqs.contains(cinematic_video[5])) {
                         video_queue.emplace_back(cinematic_video[5]);
-                        if (read_seen().find(kSeen[5]) == std::string::npos) std::ofstream(g_user_dir / "cinematics_seen", std::ios::app) << kSeen[5] << '\n';
+                        if (read_seen().find(kSeen[5]) == std::string::npos) std::ofstream(g_progress_dir / "cinematics_seen", std::ios::app) << kSeen[5] << '\n';
                     }
                     video_return = Screen::InGame;
                     screen = Screen::Video;
@@ -1950,6 +2121,8 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
                     session.lan_store = nullptr;
                     session.lan_host.reset();                         // the joiners get Lost (their saves went at ClientSession::save)
                     session.lan_players.clear();
+                    session.lan_watchers.clear();   // fork
+                    if (std::exchange(session.spectating, false)) session.world.characters = g_no_save ? nullptr : &characters;
                 }
                 if (screen == Screen::CharSelect && scene) {         // left the game (saved): the roster again,
                     load_saves(*scene, save_dir);                      // the character just played first
@@ -2017,6 +2190,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
                 break;
             }
             }
+            couch.draw(framebuffer, screen, *scene, session, lobby, gamepads);   // fork: the Warpzone overlays
             // D2's own cursor, drawn into the frame so it scales with the
             // game (the OS pointer is hidden). DC6 frames anchor bottom-
             // left, which puts the fingertip on the hotspot. Palette of
@@ -2130,9 +2304,11 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
                             std::memory_order_relaxed);
         pace_frame(frame_start_ns, frame_budget(win.window));
     }
-    if (screen == Screen::InGame) {   // quitting from the game saves it, and ends it as leaving does (FUN_00453de0)
+    if (screen == Screen::InGame) {   // quitting from the game saves it (fork: into the players' accounts), and ends it as leaving does (FUN_00453de0)
         session.save();
+        couch.note_party(session);
         session.game_ended();
+        couch.game_ended(session);
     }
     if (session.net_game) { session.net_game->leave(); write_save_back(); }   // a joined game: leave the host (0x69), don't just drop it
     // Shut the watchdog down cleanly so it doesn't outlive SDL_Quit()
@@ -2217,10 +2393,10 @@ int main(int argc, char** argv) try {
     // Per-user dir, thirdeye layout (components/userdir): d2d.cfg, save/,
     // screenshots/. Config loads global -> ./ -> user, later wins.
     const fs::path user_dir = d2d::userdir::user_dir("d2d");
-    const fs::path save_dir = user_dir / "save";
+    const fs::path legacy_save_dir = user_dir / "save";   // fork: the saves of no account (couch_wz.hpp start_save_dir)
     const fs::path shot_dir = user_dir / "screenshots";
     std::error_code mk_ec;
-    fs::create_directories(save_dir, mk_ec);
+    fs::create_directories(legacy_save_dir, mk_ec);
     fs::create_directories(shot_dir, mk_ec);
     d2d::log::open(user_dir / "d2d.log");
     d2d::log::info("d2d {} — Diablo II re-implementation", d2d::build::kVersion);
@@ -2246,7 +2422,7 @@ int main(int argc, char** argv) try {
     g_touch_controls = options.touch_controls;
     std::string devctl_path = std::move(options.devctl_path);
     fs::path    data_dir;
-    const std::string data_dir_str = std::move(options.data_dir);
+    std::string data_dir_str = std::move(options.data_dir);   // Fork: Warpzone may fill it
     const bool  headless = options.headless;
     const bool  send_crash_reports = options.send_crash_reports;
     const bool  enable_crash_test = options.enable_crash_test;
@@ -2265,8 +2441,10 @@ int main(int argc, char** argv) try {
     int fps_cap = options.fps_cap;
     std::string join_host = std::move(options.join_host), game_exe = std::move(options.game_exe);
     const std::string log_level = std::move(options.log_level);
-    const int lan_host_port = options.lan_host_port;
+    int lan_host_port = options.lan_host_port;   // Fork: online Host may set it
     std::string lan_connect = std::move(options.lan_connect);
+    std::string watch_host = std::move(options.watch_host);   // Fork: --watch
+    const std::vector<std::string> mod_args = std::move(options.mod_args);   // Fork: --mod
     const int start_cam_x = options.start_cam_x, start_cam_y = options.start_cam_y;
     if (enable_crash_test && (!send_crash_reports || devctl_path.empty())) {
         d2d::log::error("--enable-crash-test requires --send-crash-reports and --devctl <path>");
@@ -2275,6 +2453,21 @@ int main(int argc, char** argv) try {
     if (const auto level = d2d::log::parse_level(log_level)) d2d::log::set_level(*level);
     else { d2d::log::error("--log-level {}: one of error, warning, info, debug, trace", log_level); return 2; }
     for (const std::string& line : options.ignored) d2d::log::warn("{}", line);
+    // Fork: a released build's session is marked running; one that never
+    // ended is reported at this start (couch/fault_report.hpp). Not for
+    // scripted runs.
+    struct SessionMark {
+        fs::path dir;
+        ~SessionMark() { if (!dir.empty()) d2d::couch::fault::end(dir); }
+    } session_mark;
+    if (!headless && !no_save && d2d::couch::fault::enabled(d2d::build::kVersion, cfg["fault_reports"])) {
+        session_mark.dir = g_session_mark = user_dir;
+        std::optional<std::string> line = d2d::couch::fault::take_pending(user_dir);
+        if (const auto crashed = d2d::couch::fault::begin(user_dir, d2d::build::kVersion))
+            line = d2d::couch::fault::message(*crashed, d2d::couch::fault::platform(), "crash");
+        if (line && !send_fault_report(*line)) d2d::couch::fault::leave_pending(user_dir, *line);   // the launcher sends it
+        if (line) d2d::log::info("  Fault report: {}", *line);
+    }
     const auto crash_notes = crash_notes_from_environment();
     SentrySession sentry(send_crash_reports, user_dir, d2d::build::kVersion, crash_notes);
     if (enable_crash_test && !sentry.enabled()) {
@@ -2287,6 +2480,17 @@ int main(int argc, char** argv) try {
     // decision 5). No guessing: the launcher writes `data =` into d2d.cfg.
     {
         const char* env = std::getenv("D2_MPQ_DIR");
+        // Fork: the game folder the Warpzone launcher found (its descriptor's
+        // [[data]] id d2lod), used like --data when nothing more explicit is
+        // given and it holds the MPQs; else the usual search goes on.
+        if (const char* warpzone = std::getenv("WARPZONE_DATA_D2LOD");
+            data_dir_str.empty() && !(env && *env) && warpzone && *warpzone) {
+            const std::string_view text = warpzone;
+            if (d2d::install::find_file(fs::path(std::u8string(text.begin(), text.end())), "d2data.mpq")) {
+                data_dir_str = text;
+                d2d::log::info("  Warpzone found the game data: {}", data_dir_str);
+            }
+        }
         const char* base = SDL_GetBasePath();
         std::error_code cwd_ec;
 #if defined(__vita__) || defined(__SWITCH__) || defined(__ANDROID__)
@@ -2300,6 +2504,16 @@ int main(int argc, char** argv) try {
         }
         data_dir = found.dir;
         d2d::log::info("  Data dir: {} ({})", data_dir.string(), found.from);
+        // Fork: a --data that worked is remembered as `data =`, so the next
+        // start without it finds the MPQs too (a launcher such as Warpzone
+        // hands the dir over once). Not for scripted runs.
+        if (found.from == "--data" && !headless && !no_save) {
+            std::error_code abs_ec;
+            const auto absolute = fs::absolute(data_dir, abs_ec).u8string();
+            const std::string utf8(absolute.begin(), absolute.end());
+            if (!abs_ec && utf8 != cfg["data"] && !d2d::userdir::save_cfg(user_dir / "d2d.cfg", { { "data", utf8 } }))
+                d2d::log::warn("could not remember --data in {}", (user_dir / "d2d.cfg").string());
+        }
     }
     // An explicit patch layer wins over the install's own patch_d2.mpq:
     // $D2_PATCH_INSTALLER (the tests' convention) when it names a file, else
@@ -2312,8 +2526,8 @@ int main(int argc, char** argv) try {
     // -direct's loose files may carry the tables themselves.
     if (const std::string why = options.direct ? std::string{} : d2d::install::patch_problem(data_dir, patch_layer); !why.empty()) {
         const auto message = std::format("d2d needs Diablo II 1.14d's data, and the install at\n{}\nisn't: {}.\n\n"
-                                         "In the launcher, click \"Fix: use LODPatch_114d.exe...\" and pick Blizzard's "
-                                         "1.14d patch installer, or set `patch =` in d2d.cfg to it.",
+                                         "Put Blizzard's 1.14d patch installer, LODPatch_114d.exe, into that folder "   // fork: no Qt launcher in the packages
+                                         "(or set `patch =` in d2d.cfg to it) and start again.",
                                          data_dir.string(), why);
         d2d::log::error("{}", message);
         if (!headless) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "d2d", message.c_str(), nullptr);
@@ -2322,6 +2536,14 @@ int main(int argc, char** argv) try {
 
     std::vector<std::uint8_t> framebuffer(std::size_t(kScreenWidth) * kScreenHeight * 4, 0);
     for (std::size_t i = 3; i < framebuffer.size(); i += 4) framebuffer[i] = 0xFF;
+    // Fork (mods): --mod, else the Warpzone launcher's mod set (couch_wz).
+    {
+        std::vector<fs::path> mods;
+        if (mod_args.empty()) mods = wz::active_mods();
+        else for (const auto& mod : mod_args) if (mod != "none") mods.push_back(fs::path(std::u8string(mod.begin(), mod.end())));
+        if (!mods.empty()) d2d::log::info("  Mods: {}", mods.size());
+        d2d::game::set_mods(std::move(mods));
+    }
     auto scene = load_scene(data_dir, patch_layer, options.direct, options.txt);   // the menus' part; nullopt if the MPQs won't load
     // Nothing to run without them: say so (the log has which MPQ and why)
     // rather than go on to a game with no data.
@@ -2339,14 +2561,29 @@ int main(int argc, char** argv) try {
     if (!options.direct && !scene->mpqs.try_read(R"(data\global\excel\MonStats2.txt)")) {
         const auto message = std::format("d2d needs Diablo II 1.14d's data, and none loaded from\n{}\n"
                                          "(no MonStats2.txt: these tables predate 1.10).\n\n"
-                                         "In the launcher, click \"Fix: use LODPatch_114d.exe...\" and pick Blizzard's "
-                                         "1.14d patch installer. The log has what was tried:\n{}",
+                                         "Put Blizzard's 1.14d patch installer, LODPatch_114d.exe, into the game folder "   // fork: no Qt launcher in the packages
+                                         "and start again. The log has what was tried:\n{}",
                                          patch_layer.empty() ? data_dir.string() : patch_layer.string(), (user_dir / "d2d.log").string());
         d2d::log::error("{}", message);
         if (!headless) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "d2d", message.c_str(), nullptr);
         return 1;
     }
     // The rest loads while the title shows (run_windowed waits before the menus).
+    // Fork: the saves and options are the primary Warpzone account's (couch_wz.hpp).
+    wz::init(argc, argv, user_dir);
+    const fs::path save_dir = no_save ? legacy_save_dir : wz::start_save_dir(legacy_save_dir);
+    const bool per_account = save_dir != legacy_save_dir;
+    g_progress_dir = per_account ? save_dir : user_dir;
+    g_options_file = per_account ? save_dir / wz::kOptionsFile : user_dir / "d2d.cfg";
+    // Fork: online co-op through a Warpzone room (couch_online.hpp): the launcher's
+    // Host plays upstream's LAN host, its Join the LAN game through the room.
+    const auto online_mode = d2d::client::online::mode(argc, argv);
+    if (online_mode == d2d::client::online::Mode::Host && lan_host_port == 0) lan_host_port = d2d::net::lan::kDefaultPort;
+    if (online_mode == d2d::client::online::Mode::Join) { lan_connect = d2d::client::online::loopback(); join_host.clear(); }
+    if (online_mode == d2d::client::online::Mode::Watch) { watch_host = d2d::client::online::loopback(); lan_connect.clear(); join_host.clear(); }
+    const d2d::client::online::Session online_session(online_mode, argc, argv,
+        std::uint16_t(online_mode == d2d::client::online::Mode::Host ? lan_host_port : d2d::net::lan::kDefaultPort),
+        wz::primary_account(), d2d::build::kVersion);
     std::future<std::string> loading;
     if (scene) loading = std::async(std::launch::async, [&scene, save_dir, map_seed] { return finish_scene(*scene, save_dir, map_seed, game_seed); });
 
@@ -2431,6 +2668,7 @@ int main(int argc, char** argv) try {
     g_lan_host_port = lan_host_port;
     g_cli_lan_connect = std::move(lan_connect);
     g_cli_lan_host_port = lan_host_port;
+    g_watch = watch_host;
     if (!game_exe.empty()) g_game_exe = game_exe;
     else if (const char* env = std::getenv("D2_GAME_EXE")) g_game_exe = env;
     else g_game_exe = fs::exists(data_dir / "game.exe") ? data_dir / "game.exe" : data_dir / "bin" / "game.exe";
@@ -2455,24 +2693,22 @@ int main(int argc, char** argv) try {
 #endif
     g_forced_view_w  = std::clamp(view_width, 0, kMaxViewWidth);
     if (cfg.contains("master_volume")) g_master_volume = std::clamp(std::atoi(cfg["master_volume"].c_str()), 0, 100);
-    {
-        std::vector<std::string> problems;
-        g_pad_config = pad::load_config([&](const char* key) { const auto found = cfg.find(key); return found == cfg.end() ? nullptr : &found->second; }, problems);
-        g_click_bindings = keys::click_load(cfg["click_attack"], cfg["click_skill"]);
-        for (const auto& problem : problems) d2d::log::warn("d2d.cfg: {}", problem);
-    }
-    {
-        static constexpr std::array<std::pair<const char*, int>, 6> kAutomapKeys = { { { "automap_mode", 1 }, { "automap_fade", 3 }, { "automap_center", 1 },
-                                                                                       { "automap_party", 1 }, { "automap_names", 1 }, { "automap_left", 1 } } };
-        for (std::size_t option = 0; option < kAutomapKeys.size(); ++option)
-            if (cfg.contains(kAutomapKeys[option].first)) g_automap_options[option] = std::clamp(std::atoi(cfg[kAutomapKeys[option].first].c_str()), 0, kAutomapKeys[option].second);
-    }
+    g_machine_cfg    = cfg;   // fork: the options per account (read_options)
+    read_options();
     if (cfg.contains("music_volume")) g_music_volume = std::clamp(std::atoi(cfg["music_volume"].c_str()), 0, 100);
     if (cfg.contains("sound_mixer")) g_sound_mixer = std::atoi(cfg["sound_mixer"].c_str()) == 1 ? 1 : 0;   // < 3 kept (FUN_00514b60); 2 (EAX) has no provider here
     if (cfg.contains("positional_bias")) g_positional_bias = std::clamp(std::atoi(cfg["positional_bias"].c_str()), 0, 100);
     if (cfg.contains("gamma")) g_gamma = std::clamp(std::atoi(cfg["gamma"].c_str()), d2d::palette::kGammaMin, d2d::palette::kGammaMax);
     if (cfg.contains("contrast")) g_contrast = std::clamp(std::atoi(cfg["contrast"].c_str()), d2d::palette::kContrastMin, d2d::palette::kContrastMax);
     d2d::palette::Palette::set_ramp(g_gamma, g_contrast);
+    // Fork: started by the Warpzone launcher, its settings for all games apply
+    // (display, volumes); warp mode goes straight to the heroes (couch_wz.hpp).
+    if (const auto common = wz::common_settings(); common.managed) {
+        g_fullscreen = common.fullscreen;
+        g_master_volume = common.master_volume;
+        g_music_volume = common.music_volume;
+    }
+    if (wz::launch().warp && g_start_screen.empty()) { g_start_screen = "charselect"; g_video = false; }
 
     if (headless) {
         if (!channel.active()) {

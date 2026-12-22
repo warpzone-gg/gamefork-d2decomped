@@ -38,6 +38,8 @@ struct Options {
     std::string log_level = "info";
     std::string join_host;
     std::string lan_connect;
+    std::string watch_host;               // Fork: --watch, a d2d game without a hero of your own
+    std::vector<std::string> mod_args;    // Fork: --mod, data mods in load order
     int lan_host_port = 0;
     std::string game_exe;
     int start_cam_x = -1;

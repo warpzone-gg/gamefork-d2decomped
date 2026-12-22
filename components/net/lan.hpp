@@ -107,6 +107,9 @@ public:
     auto close(int client) -> void;
     // Sent with each Welcome after the player id: what a joiner needs to make the same game (lan-host.md).
     Bytes welcome_info;
+    // Fork (Diablo 2 Couch): connections taken beyond kMaxClients for spectators (a Hello
+    // without a save); the host's game then turns away a fourth player itself. 0: upstream's.
+    int extra_seats = 0;
     [[nodiscard]] auto clients() const -> std::vector<int>;
 private:
     struct Client {

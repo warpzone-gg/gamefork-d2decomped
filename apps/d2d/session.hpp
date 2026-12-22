@@ -550,6 +550,7 @@ struct ClientSession {
     void lead_pad(const pad::Sample& sample, float seconds);
     bool coop_choose(int seat, const RosterChoice& choice);
     PadPlayer lead_field;
+    bool couch_paused = false;                    // fork: the Warpzone warp menu is up: a local game pauses (couch_wz.hpp)
     pad::Mapper lead_mapper;
     // The pads' settings (d2d.cfg pad_*): every player's mapper plays by them.
     void set_pad_config(const pad::Config& config);
@@ -832,6 +833,7 @@ struct ClientSession {
     d2d::rules::LightQuality light_quality;    // the Video Options row and the frame rate (FUN_00475780)
     MiniPanel mini;                        // the mini-panel (UI 0x15) and the HUD's button for it
     std::filesystem::path cfg_file;        // where the menu's volumes are kept (d2d.cfg; empty: not kept)
+    std::filesystem::path options_file;    // fork: the player's options (automap, mini panel, controls): d2d.cfg or the account's options.cfg
 
     ClientSession(const Scene* game_scene, CharCreateUI& player_character, int start_x = -1, int start_y = -1)
         : scene(game_scene), character(player_character), world(game_scene, start_x, start_y) {
@@ -1021,6 +1023,35 @@ struct ClientSession {
     // draw's body; `wide` (widescreen) is where the world draws, `framebuffer` the 800x600 UI.
     void draw_view(std::vector<std::uint8_t>& framebuffer, std::vector<std::uint8_t>* wide, const Mouse& mouse, std::uint32_t frame_ms);
     std::vector<std::uint8_t> ui_buffer;   // the widescreen UI's 800x600
+
+    // Fork (Diablo 2 Couch), session/couch_views.cpp. The split view: each local
+    // player their own part of the screen, their own camera (World::split_view
+    // lets the party spread that far). While a menu or panel is up, or one
+    // player is left, the screen is shared as before.
+    bool split_view = false;
+    void set_split_view(bool on);
+    [[nodiscard]] std::vector<int> split_members() const;   // the ids drawn, the first player's first; empty: shared
+    void draw_whole(std::vector<std::uint8_t>& framebuffer, const Mouse& mouse, std::uint32_t frame_ms);
+    int split_follow = -1;                       // draw_view's camera: on this player, at (split_dx, split_dy) from the screen's middle
+    float split_dx = 0, split_dy = 0;
+    std::vector<std::uint8_t> split_scratch;
+    // Spectators (docs/WARPZONE.md "Spectators"): a LAN joiner with no hero
+    // (an empty save in its Hello) gets the Views of a player of the game
+    // and sends nothing that counts. The host side:
+    struct LanWatcher {
+        int client = -1, follow = 0;             // the player whose View it gets
+        ViewEncoder view_enc;
+        std::uint32_t whole_ms = 0;              // the last whole View: one every kWatchWholeMs (the stream may join late)
+        std::size_t events_sent = 0;             // this frame's events of `follow` already sent (several turns a frame)
+    };
+    static constexpr std::uint32_t kWatchWholeMs = 2000;
+    static constexpr std::size_t kMaxWatchers = 4;
+    std::vector<LanWatcher> lan_watchers;
+    bool lan_watch_join(int client);             // a hero-less Hello: true when it is a watcher now
+    void lan_watch_publish();                    // lan_publish's: each watcher's View
+    void lan_watch_left(int client);
+    // The watching side: this d2d draws another player's View and sends nothing.
+    bool spectating = false;
 };
 
 }  // namespace d2d::client

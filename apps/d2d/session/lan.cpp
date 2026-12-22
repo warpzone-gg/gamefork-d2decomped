@@ -52,9 +52,11 @@ auto ClientSession::lan_poll() -> void {
         info[4] = std::uint8_t(scene->difficulty);
         info[5] = std::uint8_t(world.act());
         lan_host->welcome_info = std::move(info);
+        lan_host->extra_seats = int(kMaxWatchers);   // fork: spectators (couch_views.cpp)
         for (auto& event : lan_host->poll()) {
             using Type = d2d::net::lan::Host::Event::Type;
             if (event.type == Type::Joined) {
+                if (event.hello.save.empty() && lan_watch_join(event.client)) continue;   // fork: a spectator (couch_views.cpp)
                 auto joining = character_of_bytes(*scene, std::as_bytes(std::span(event.hello.save)));
                 if (!joining) { lan_host->kick(event.client, "the host couldn't read your character"); continue; }
                 if (world.players.size() >= 4) { lan_host->kick(event.client, "the game is full"); continue; }
@@ -77,11 +79,14 @@ auto ClientSession::lan_poll() -> void {
                 if (auto command = d2d::game::decode(event.command)) found->orders.push_back(std::move(*command));
                 else d2d::log::warn("lan: client {} sent a command that doesn't decode ({} bytes)", event.client, event.command.size());
             } else if (event.type == Type::Resync) {
+                for (auto& watcher : lan_watchers) if (watcher.client == event.client) watcher.view_enc.reset();   // fork: a spectator's
                 const auto found = std::ranges::find(lan_players, event.client, &LanPlayer::client);
                 if (found == lan_players.end()) continue;
                 found->view_enc.reset();              // the next View is whole
                 d2d::log::info("lan: player {} asked for a whole View", found->id);
             } else if (event.type == Type::Left) {
+                lan_watch_left(event.client);         // fork: a spectator's
+                if (event.goodbye && std::ranges::find(lan_players, event.client, &LanPlayer::client) == lan_players.end()) lan_host->close(event.client);
                 const auto found = std::ranges::find(lan_players, event.client, &LanPlayer::client);
                 if (found == lan_players.end()) continue;
                 if (event.goodbye) {                  // still connected: their last save, then close
@@ -92,6 +97,7 @@ auto ClientSession::lan_poll() -> void {
                 lan_players.erase(found);
             }
         }
+        for (auto& watcher : lan_watchers) watcher.events_sent = 0;   // fork: the lead's events are this frame's from here
         const auto now = steady_ms();
         for (auto& lan_player : lan_players)
             if (now - lan_player.saved_ms >= lan_save_ms()) lan_send_save(lan_player);
@@ -122,6 +128,7 @@ auto ClientSession::lan_remove(LanPlayer& lan_player, const std::string& why) ->
 
 auto ClientSession::lan_leave() -> void {
         if (!lan_client || !lan_client->connected()) return;
+        if (spectating) { lan_client->leave(); return; }   // fork: a spectator has no save to wait for
         lan_client->leave();
         // The host answers with our last save and closes; wait a little for it.
         for (int wait = 0; wait < 300 && lan_client->connected(); ++wait) {
@@ -138,6 +145,7 @@ auto ClientSession::lan_leave() -> void {
 
 auto ClientSession::lan_publish() -> void {
         if (!lan_host || !scene) return;
+        lan_watch_publish();                      // fork: the spectators' first, the joiners' events are still there
         for (auto& lan_player : lan_players) {
             const auto found = std::ranges::find_if(world.players, [&](const auto& seated) { return seated->id == lan_player.id; });
             if (found == world.players.end() || !world.here(**found)) continue;   // split levels: this turn's level only (a leaver: on its new level's)
@@ -163,6 +171,7 @@ auto ClientSession::lan_publish() -> void {
             }
             out.events = std::move((*found)->events);
             (*found)->events.clear();
+            for (auto& watcher : lan_watchers) if (watcher.follow == lan_player.id) watcher.events_sent = 0;   // fork
             const auto bytes = encode_view(*scene, out, lan_player.view_enc);
             if (!lan_host->send_view(lan_player.client, bytes)) lan_player.view_enc.reset();   // gone: lan_poll drops it
         }
@@ -242,6 +251,7 @@ auto ClientSession::lan_client_frame(const Mouse& mouse, Audio& audio, std::uint
                     handle(said, audio, frame_ms);
                 }
             } else if (event.type == Type::Save) {
+                if (spectating) continue;                 // fork: the watched hero isn't ours
                 const std::string why = lan_store ? lan_store->save_bytes(character.name, std::as_bytes(std::span(event.view))) : std::string("no save folder");
                 d2d::log::info("lan: the host's save of {}: {}", character.name, why.empty() ? "written" : why);
             } else if (event.type == Type::Refused || event.type == Type::Lost) {

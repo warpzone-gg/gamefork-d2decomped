@@ -142,7 +142,7 @@ auto Host::poll() -> std::vector<Event> {
     if (auto accepted = listener_.accept(0); accepted && *accepted) {
         Client client{ .number = next_id_++, .connection = std::move(**accepted), .reader = {}, .joined = false, .heard = now, .pinged = now };
         const auto seated = std::count_if(clients_.begin(), clients_.end(), [](const Client& other) { return !other.leaving; });
-        if (seated >= kMaxClients) {   // one saying goodbye has given up its seat
+        if (seated >= kMaxClients + extra_seats) {   // one saying goodbye has given up its seat (fork: + spectators)
             refuse(client.connection, "the game is full");
             retire(std::move(client.connection));
         } else {

@@ -25,6 +25,10 @@ EU law it relies on. It is not legal advice.
   Freepik license, not the GPL. The binary "decompiling" half is ours.
   The banner's wordmark (`assets/icon/hero.svg`) is set in AvQest, a freeware
   font by GemFonts / Imitation Warehouse, converted to outlines.
+- **Fork (Diablo 2 Couch): GNU Unifont glyphs.** `apps/d2d/couch_i18n.inc`
+  holds the GNU Unifont 16.0.04 bitmaps (unifoundry.com) of the characters
+  the fork's translations use, under Unifont's SIL Open Font License 1.1 (it
+  is also GPL-2.0-or-later with the font embedding exception).
 
 ## The EU Software Directive
 

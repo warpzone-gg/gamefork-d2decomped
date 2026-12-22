@@ -719,7 +719,7 @@ auto ClientSession::automap_frame() -> void {
             { "automap_mode", std::to_string(values[1]) }, { "automap_fade", std::to_string(values[2]) }, { "automap_center", std::to_string(values[3]) },
             { "automap_party", std::to_string(values[4]) }, { "automap_names", std::to_string(values[5]) }, { "automap_left", automap.left ? "1" : "0" } } };
         if (now != automap_saved) {
-            if (automap_saved_once && !cfg_file.empty() && !d2d::userdir::save_cfg(cfg_file, { now.begin(), now.end() }))
+            if (automap_saved_once && !options_file.empty() && !d2d::userdir::save_cfg(options_file, { now.begin(), now.end() }))
                 d2d::log::warn("d2d.cfg: the automap settings not saved");
             automap_saved = now;
             automap_saved_once = true;

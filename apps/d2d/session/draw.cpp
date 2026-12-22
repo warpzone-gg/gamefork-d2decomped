@@ -4,6 +4,7 @@
 #include "session.hpp"
 
 #include "common.hpp"
+#include "couch_wz.hpp"   // fork: glyphs
 #include "frontend/roster.hpp"
 #include "input/gamepad_map.hpp"
 #include "input/keyconfig.hpp"
@@ -120,9 +121,9 @@ auto ClientSession::trade_result(const ev::TradeResult& result, int mouse_x, int
         // 5: FUN_004939b0 shuts the panels (FUN_00455f20(0)) and arms the hireling hint while the
         // registry's PopupHireling (d2d.cfg's popup_hireling) isn't 1; then the NPC's menu again (FUN_004b4830).
         inv_open = char_open = stash_open = cube_open = tree_open = quest_log.open = hireling.open = party.open = scroll.open = false;
-        if (!cfg_file.empty()) {
+        if (!options_file.empty()) {
             d2d::userdir::Config cfg;
-            d2d::userdir::load_cfg(cfg_file, cfg);
+            d2d::userdir::load_cfg(options_file, cfg);
             hireling_hint = cfg["popup_hireling"] != "1";
         }
         open_menu(result.npc);
@@ -133,7 +134,7 @@ auto ClientSession::trade_result(const ev::TradeResult& result, int mouse_x, int
 /**
  * Draw the current ClientSession view and enabled UI overlays, including the optional touch controls.
  */
-auto ClientSession::draw(std::vector<std::uint8_t>& framebuffer, const Mouse& mouse, std::uint32_t frame_ms) -> void {
+auto ClientSession::draw_whole(std::vector<std::uint8_t>& framebuffer, const Mouse& mouse, std::uint32_t frame_ms) -> void {   // fork: ClientSession::draw is couch_views.cpp's (the split view)
     present_skill_pad();
     const int screen_w = fb_width(framebuffer);
     if (act_load.take_draw()) {
@@ -237,6 +238,13 @@ auto ClientSession::draw_view(std::vector<std::uint8_t>& framebuffer, std::vecto
             party_x = party_jump ? want_x : party_x + (want_x - party_x) * ease;
             party_y = party_jump ? want_y : party_y + (want_y - party_y) * ease;
             cam_x = party_x; cam_y = party_y;
+        }
+        if (split_follow >= 0) {   // fork: the split view, this player at (split_dx, split_dy) from the middle (couch_views.cpp)
+            float follow_x = hero_x, follow_y = hero_y;
+            if (split_follow != hero.id)
+                for (const auto& other : view.others) if (int(other.id) == split_follow) { follow_x = other.unit.x; follow_y = other.unit.y; }
+            cam_x = follow_x - (split_dx / kIsoW + split_dy / kIsoH);
+            cam_y = follow_y - (split_dy / kIsoH - split_dx / kIsoW);
         }
         // Inverse isometric projection: shift the camera, keeping every
         // world unit (including the local player) at its actual position.
@@ -1043,7 +1051,7 @@ auto ClientSession::draw_portraits(std::vector<std::uint8_t>& framebuffer, bool 
     if (hireling_hint && character.expansion && !hireling.open) {
         hireling_hint = false;
         hireling.open = true;
-        if (!cfg_file.empty() && !d2d::userdir::save_cfg(cfg_file, { { "popup_hireling", "1" } })) d2d::log::warn("d2d.cfg: popup_hireling not saved");
+        if (!options_file.empty() && !d2d::userdir::save_cfg(options_file, { { "popup_hireling", "1" } })) d2d::log::warn("d2d.cfg: popup_hireling not saved");
     }
     // The merc's hint (FUN_00494020's tail): 0x58a3 "Right-click to Open
     // Inventory (%s)" with the Hireling key (FUN_0046a530: action 0x36), 0xf9e
