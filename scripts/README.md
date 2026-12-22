@@ -20,7 +20,7 @@ built without a backend (`-DD2COUCH_SENTRY_BACKEND=none`). CI builds them for ev
 - **Windows**: cross-compiled on Linux with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw)
   (UCRT) in `.tools/llvm-mingw`; SDL3.dll and OpenAL32.dll beside d2d.exe, Windows 10+.
 - **macOS**: Apple's clang, Ninja and CMake (`CMAKE=$(command -v cmake)`); Apple Silicon,
-  macOS 11+. Ad-hoc signed, not notarized.
+  macOS 13.3+. Ad-hoc signed, not notarized.
 - **Android**: the NDK, build-tools, platform 35 and a JDK 17 in `.tools/android/`
   (`sdk/ndk/<r27+>`, `sdk/build-tools/<35+>`, `sdk/platforms/android-35`, `jdk/`), or
   `ANDROID_SDK`, `ANDROID_NDK` and `JAVA_HOME`. The APK (package `gg.warpzone.diablo2_couch`)

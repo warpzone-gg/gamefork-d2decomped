@@ -26,7 +26,7 @@ mkdir -p "$ROOT/.tools/bin"
 printf '#!/bin/sh\nexec %s "$@" -j%s\n' "$MAKE_BIN" "$JOBS" > "$ROOT/.tools/bin/make"
 chmod +x "$ROOT/.tools/bin/make"
 PATH="$ROOT/.tools/bin:$PATH"
-# FFmpeg's configure runs test programs from TMPDIR; /tmp may be noexec.
+# FFmpeg (configure takes the system cc: gcc on Linux) runs test programs from TMPDIR; /tmp may be noexec.
 mkdir -p "$ROOT/.state/tmp"; TMPDIR="$ROOT/.state/tmp"; export TMPDIR
 [ -f "$DEPS/openal.done" ] || { echo "run scripts/build-deps.sh $PLAT first" >&2; exit 1; }
 
@@ -53,7 +53,7 @@ windows)
     ;;
 macos)
     cp -L "$PREFIX/lib/libSDL3.0.dylib" "$PREFIX/lib/libopenal.1.dylib" "$B/bundle/"
-    set -- -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+    set -- -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 \
         -DOPENAL_LIBRARY="$PREFIX/lib/libopenal.dylib" \
         -DD2D_BUILD_TESTS=OFF -DD2D_BUILD_TOOLS=OFF
     TESTS=0

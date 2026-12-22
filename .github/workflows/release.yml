@@ -42,7 +42,7 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends ca-certificates curl git gnupg xz-utils \
-            python3 make ninja-build pkg-config file libbz2-dev zlib1g-dev libatomic1 \
+            python3 make gcc libc6-dev ninja-build pkg-config file libbz2-dev zlib1g-dev libatomic1 \
             libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev libxext-dev libxrandr-dev \
             libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxkbcommon-dev libdrm-dev libgbm-dev \
             libgl1-mesa-dev libgles2-mesa-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev \

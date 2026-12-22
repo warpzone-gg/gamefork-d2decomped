@@ -8,7 +8,7 @@ is young). The Warpzone launcher shows these notes with every update.
 - Diablo 2 Couch is now open source: the code is on GitHub at
   [warpzone-gg/gamefork-d2decomped](https://github.com/warpzone-gg/gamefork-d2decomped),
   where you can also report bugs.
-- macOS: a first build for Macs with Apple Silicon (macOS 11 or newer) through the Warpzone
+- macOS: a first build for Macs with Apple Silicon (macOS 13.3 Ventura or newer) through the Warpzone
   launcher. It has not been played on a real Mac yet, so tell us how it goes.
 - From D2Decomp (the engine this is built on): missiles fly in arcs and bounce as in the
   original, and Leap jumps right; Hydra, Wake of Fire, Thunder Storm and the curse rings

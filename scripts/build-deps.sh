@@ -34,8 +34,8 @@ done
 case $PLAT in
     linux) common="-DCMAKE_TOOLCHAIN_FILE=$ROOT/scripts/toolchains/linux-clang.cmake" ;;
     windows) common="-DCMAKE_TOOLCHAIN_FILE=$ROOT/scripts/toolchains/windows-llvm-mingw.cmake" ;;
-    # Apple Silicon, macOS 11+, Apple's clang; install names @rpath/<lib> for d2d's lib/.
-    macos) common="-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DCMAKE_INSTALL_NAME_DIR=@rpath" ;;
+    # Apple Silicon, macOS 13.3+ (std::to_chars for floats), Apple's clang; install names @rpath/<lib> for d2d's lib/.
+    macos) common="-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 -DCMAKE_INSTALL_NAME_DIR=@rpath" ;;
     *) echo "unknown platform $PLAT" >&2; exit 1 ;;
 esac
 common="-G Ninja -DCMAKE_BUILD_TYPE=Release $common -DCMAKE_INSTALL_PREFIX=$PREFIX"
@@ -54,6 +54,9 @@ build sdl3 "$SRC/SDL3-$SDL_V" -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -
 # fmt 11.1 relies on a transitive <cstdlib> libc++ 23 dropped.
 AL_CXX="-DCMAKE_CXX_FLAGS=-stdlib=libc++ -include cstdlib"
 [ "$PLAT" = macos ] && AL_CXX="-DCMAKE_CXX_FLAGS=-include cstdlib"
+# Cross builds see only their own prefix's pkg-config files, not the build machine's
+# (OpenAL would take Linux's PipeWire for a Windows build).
+[ "$PLAT" = windows ] && { PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig"; export PKG_CONFIG_LIBDIR; }
 build openal "$SRC/openal-soft-$AL_V" -DALSOFT_EXAMPLES=OFF -DALSOFT_UTILS=OFF \
     -DALSOFT_INSTALL_EXAMPLES=OFF -DALSOFT_INSTALL_UTILS=OFF -DALSOFT_INSTALL_CONFIG=OFF \
     -DALSOFT_INSTALL_HRTF_DATA=OFF -DALSOFT_TESTS=OFF "$AL_CXX"

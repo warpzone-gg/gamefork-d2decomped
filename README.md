@@ -67,7 +67,7 @@ and start `d2d` with your game folder: `d2d --data "/path/to/Diablo II"`.
 |---|---|---|
 | Linux, Steam Deck | `d2d-<version>-Linux-x86_64.tar.gz` | Brings its own libraries; glibc 2.35 or newer (Ubuntu 22.04, Linux Mint 21, Debian 12, SteamOS 3.5, Fedora, Arch and later). |
 | Windows | `d2d-<version>-Windows-AMD64.zip` | Windows 10 or newer, x64. |
-| macOS | `d2d-<version>-macOS-arm64.tar.gz` | Apple Silicon, macOS 11 or newer. See below. |
+| macOS | `d2d-<version>-macOS-arm64.tar.gz` | Apple Silicon, macOS 13.3 (Ventura) or newer. See below. |
 | Android | `d2d-<version>-android.apk` | arm64, Android 8 or newer; touch controls or a controller. On first start, pick the folder with your game files (about 1.1 GB are copied). |
 
 **macOS, the first start.** The build is ad-hoc signed but not notarized (there is no

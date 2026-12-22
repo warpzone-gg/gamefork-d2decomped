@@ -39,3 +39,7 @@ docs/research/re/game-strings.tsv
 
 # Python
 __pycache__/
+
+# Fork: local toolchains, libraries and game data copies of the package scripts
+/.tools/
+/.state/
