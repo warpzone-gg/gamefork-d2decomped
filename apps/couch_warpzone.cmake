@@ -6,7 +6,7 @@
 # Soft) in D2COUCH_BUNDLE_DIR.
 #   Linux   d2d-<ver>-Linux-x86_64/   d2d, lib/ (DT_RPATH $ORIGIN/lib)
 #   Windows d2d-<ver>-Windows-AMD64/  d2d.exe and its DLLs
-#   macOS   d2d-<ver>-macOS-arm64/    d2d, lib/ (LC_RPATH @executable_path/lib)
+#   macOS   d2d-<ver>-macOS-<arch>/   d2d, lib/ (LC_RPATH @executable_path/lib)
 
 # The version, as the Qt launcher stamps it (apps/launcher/CMakeLists.txt):
 # git describe, "-N-g" shortened to "-g"; a tag's own build is "v0.0.8".
@@ -64,7 +64,11 @@ macro(couch_package)
     set(CPACK_PACKAGE_VENDOR "Diablo 2 Couch")
     set(CPACK_PACKAGE_VERSION "${D2D_VERSION}")
     if(APPLE)
-        set(CPACK_PACKAGE_FILE_NAME "d2d-${D2D_VERSION}-macOS-arm64")
+        set(_couch_arch "${CMAKE_OSX_ARCHITECTURES}")
+        if(NOT _couch_arch)
+            set(_couch_arch "${CMAKE_SYSTEM_PROCESSOR}")
+        endif()
+        set(CPACK_PACKAGE_FILE_NAME "d2d-${D2D_VERSION}-macOS-${_couch_arch}")
     else()
         set(CPACK_PACKAGE_FILE_NAME "d2d-${D2D_VERSION}-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
     endif()

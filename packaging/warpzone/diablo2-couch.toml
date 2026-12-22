@@ -20,10 +20,10 @@ hosted = true
 prerelease = true
 # CPack names (apps/couch_warpzone.cmake), one top-level folder of the same name.
 # Android: the APK of scripts/build-android.sh (the launcher installs it; exec names its package).
-assets = { linux = "d2d-*-Linux-x86_64.tar.gz", deck = "d2d-*-Linux-x86_64.tar.gz", windows = "d2d-*-Windows-AMD64.zip", macos = "d2d-*-macOS-arm64.tar.gz", android = "d2d-*-android.apk" }
+assets = { linux = "d2d-*-Linux-x86_64.tar.gz", deck = "d2d-*-Linux-x86_64.tar.gz", windows = "d2d-*-Windows-AMD64.zip", macos = "d2d-*-macOS-*.tar.gz", android = "d2d-*-android.apk" }
 
 [launch]
-exec = { linux = "d2d-*-Linux-x86_64/d2d", deck = "d2d-*-Linux-x86_64/d2d", windows = "d2d-*-Windows-AMD64/d2d.exe", macos = "d2d-*-macOS-arm64/d2d", android = "gg.warpzone.diablo2_couch" }
+exec = { linux = "d2d-*-Linux-x86_64/d2d", deck = "d2d-*-Linux-x86_64/d2d", windows = "d2d-*-Windows-AMD64/d2d.exe", macos = "d2d-*-macOS-*/d2d", android = "gg.warpzone.diablo2_couch" }
 # Online co-op (docs/WARPZONE.md "Online co-op"): the host plays upstream's LAN host and a
 # Warpzone room; a joiner plays that game through the room (couch_online.hpp).
 join = ["--warpzone-join", "{room}"]

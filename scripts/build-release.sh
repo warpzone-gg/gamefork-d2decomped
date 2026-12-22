@@ -4,7 +4,7 @@
 # updates and starts it), its SDL3/OpenAL beside it.
 # Linux builds with clang + static libc++ (.tools/llvm, scripts/toolchains)
 # and runs the tests; Windows cross-compiles with .tools/llvm-mingw; macOS
-# (Apple Silicon) builds with Apple's clang.
+# builds with Apple's clang for the Mac's own architecture (arm64 or x86_64).
 #   scripts/build-deps.sh <platform>      once: the libraries
 #   scripts/build-release.sh <platform>   → build-<platform>/d2d-<ver>-*.{tar.gz,zip}
 # The version is `git describe --match v0.0.*`: only a tag's own build
@@ -54,7 +54,7 @@ windows)
     ;;
 macos)
     cp -L "$PREFIX/lib/libSDL3.0.dylib" "$PREFIX/lib/libopenal.1.dylib" "$B/bundle/"
-    set -- -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 \
+    set -- -DCMAKE_OSX_ARCHITECTURES="${MAC_ARCH:-$(uname -m)}" -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 \
         -DOPENAL_LIBRARY="$PREFIX/lib/libopenal.dylib" \
         -DD2D_BUILD_TESTS=OFF -DD2D_BUILD_TOOLS=OFF
     TESTS=0

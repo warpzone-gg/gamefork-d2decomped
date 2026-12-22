@@ -16,9 +16,9 @@ on:
         type: string
         default: ""
       macos_runner:
-        description: "The macOS runner image (arm64)"
+        description: "The macOS runner image (macos-15: arm64, macos-15-intel: x86_64)"
         type: string
-        default: macos-15
+        default: macos-15-intel
 
 permissions:
   contents: read
@@ -103,10 +103,12 @@ jobs:
           if-no-files-found: error
 
   macos:
-    name: macOS (Apple Silicon)
+    name: macOS
     if: ${{ !inputs.only || inputs.only == 'macos' }}
-    # Apple Silicon runners are sometimes not acquired for want of capacity: re-run the job.
-    runs-on: ${{ inputs.macos_runner || 'macos-15' }}
+    # The package is built for the runner's own architecture. Apple Silicon (macos-15) is the
+    # aim; its runners were not acquired for want of capacity (2026-12-22), so releases take
+    # the Intel one, which Apple Silicon Macs run through Rosetta 2.
+    runs-on: ${{ inputs.macos_runner || 'macos-15-intel' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
@@ -130,8 +132,8 @@ jobs:
 
       - name: Check the package
         run: |
-          mkdir -p check && tar xzf build-macos/d2d-*-macOS-arm64.tar.gz -C check
-          d=$(echo check/d2d-*-macOS-arm64)
+          mkdir -p check && tar xzf build-macos/d2d-*-macOS-*.tar.gz -C check
+          d=$(echo check/d2d-*-macOS-*)
           otool -L "$d/d2d" | grep -v -e /usr/lib/ -e /System/ -e @rpath/ -e ':$' && exit 1 || true
           codesign --verify --verbose "$d/d2d" "$d"/lib/*.dylib
           "$d/d2d" --version || true
@@ -216,9 +218,10 @@ jobs:
           VER=${GITHUB_REF_NAME#v}
           echo "VER=$VER" >> "$GITHUB_ENV"
           ls -l dist
-          for p in "d2d-$VER-Linux-x86_64.tar.gz" "d2d-$VER-Windows-AMD64.zip" "d2d-$VER-macOS-arm64.tar.gz" "d2d-$VER-android.apk"; do
-            [ -s "dist/$p" ] || { echo "missing $p" >&2; exit 1; }
+          for p in "d2d-$VER-Linux-x86_64.tar.gz" "d2d-$VER-Windows-AMD64.zip" "d2d-$VER-macOS-*.tar.gz" "d2d-$VER-android.apk"; do
+            [ -s "$(echo dist/$p)" ] || { echo "missing $p" >&2; exit 1; }
           done
+          echo "MAC=$(cd dist && echo d2d-$VER-macOS-*.tar.gz)" >> "$GITHUB_ENV"
           # The version's CHANGELOG.md section, without its heading: what players read.
           sed -n "/^## v$VER /,/^## v/p" CHANGELOG.md | sed '1d;/^## v/d' > notes.md
           grep -q '[a-z]' notes.md || { echo "no CHANGELOG.md section for v$VER" >&2; exit 1; }
@@ -244,6 +247,6 @@ jobs:
           "./wz-$WZ_VERSION-x86_64-unknown-linux-musl" publish diablo2-couch "$VER" --prerelease --notes notes.md \
             --descriptor packaging/warpzone/diablo2-couch.toml \
             "dist/d2d-$VER-Linux-x86_64.tar.gz" "dist/d2d-$VER-Windows-AMD64.zip" \
-            "dist/d2d-$VER-macOS-arm64.tar.gz" "dist/d2d-$VER-android.apk"
+            "dist/$MAC" "dist/d2d-$VER-android.apk"
           curl -fsS "$WARPZONE_SERVER/api/v1/games/diablo2-couch/releases/$VER" > /dev/null
           echo "published diablo2-couch $VER on warpzone.gg"

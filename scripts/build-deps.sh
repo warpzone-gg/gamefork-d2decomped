@@ -34,8 +34,9 @@ done
 case $PLAT in
     linux) common="-DCMAKE_TOOLCHAIN_FILE=$ROOT/scripts/toolchains/linux-clang.cmake" ;;
     windows) common="-DCMAKE_TOOLCHAIN_FILE=$ROOT/scripts/toolchains/windows-llvm-mingw.cmake" ;;
-    # Apple Silicon, macOS 13.3+ (std::to_chars for floats), Apple's clang; install names @rpath/<lib> for d2d's lib/.
-    macos) common="-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 -DCMAKE_INSTALL_NAME_DIR=@rpath" ;;
+    # The Mac's own architecture (MAC_ARCH: arm64 or x86_64), macOS 13.3+ (std::to_chars
+    # for floats), Apple's clang; install names @rpath/<lib> for d2d's lib/.
+    macos) common="-DCMAKE_OSX_ARCHITECTURES=${MAC_ARCH:-$(uname -m)} -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 -DCMAKE_INSTALL_NAME_DIR=@rpath" ;;
     *) echo "unknown platform $PLAT" >&2; exit 1 ;;
 esac
 common="-G Ninja -DCMAKE_BUILD_TYPE=Release $common -DCMAKE_INSTALL_PREFIX=$PREFIX"
