@@ -50,6 +50,8 @@ build() {   # name source args...
     touch "$OUT/$name.done"
 }
 
+# No libusb for HIDAPI: a Mac's comes from Homebrew and would not be in the package.
+[ "$PLAT" = macos ] && { common="$common -DSDL_HIDAPI_LIBUSB=OFF"; MACOSX_DEPLOYMENT_TARGET=13.3; export MACOSX_DEPLOYMENT_TARGET; }
 build sdl3 "$SRC/SDL3-$SDL_V" -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
     -DSDL_WAYLAND_LIBDECOR=OFF -DSDL_X11_XTEST=OFF
 # fmt 11.1 relies on a transitive <cstdlib> libc++ 23 dropped.

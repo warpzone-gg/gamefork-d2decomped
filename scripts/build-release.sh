@@ -53,6 +53,7 @@ windows)
     TESTS=0
     ;;
 macos)
+    MACOSX_DEPLOYMENT_TARGET=13.3; export MACOSX_DEPLOYMENT_TARGET   # FFmpeg's configure too
     cp -L "$PREFIX/lib/libSDL3.0.dylib" "$PREFIX/lib/libopenal.1.dylib" "$B/bundle/"
     set -- -DCMAKE_OSX_ARCHITECTURES="${MAC_ARCH:-$(uname -m)}" -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 \
         -DOPENAL_LIBRARY="$PREFIX/lib/libopenal.dylib" \

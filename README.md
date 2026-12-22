@@ -47,7 +47,7 @@ reimplementation of the Diablo II engine that runs natively on Linux, Windows an
 | 🌐 **Online co-op through Warpzone** | Host a room in the Warpzone launcher (public, by code or for friends) and play together across the internet. |
 | 👤 **Warpzone accounts** | An account per controller, heroes saved in each player's account and synced, a warp menu, achievements, data mods from the launcher. |
 | 🌍 **Six languages** | The fork's own text in English, German, French, Spanish, Simplified Chinese and Russian. |
-| 📦 **Packages** | Linux and Steam Deck, Windows, macOS (Apple Silicon) and Android, built by CI for every release. |
+| 📦 **Packages** | Linux and Steam Deck, Windows, macOS and Android, built by CI for every release. |
 
 <p align="center">
   <img src="docs/screenshots/couch-split-view.jpg" alt="The split view: two players, each with their own half of the screen" width="49%">
@@ -67,13 +67,13 @@ and start `d2d` with your game folder: `d2d --data "/path/to/Diablo II"`.
 |---|---|---|
 | Linux, Steam Deck | `d2d-<version>-Linux-x86_64.tar.gz` | Brings its own libraries; glibc 2.35 or newer (Ubuntu 22.04, Linux Mint 21, Debian 12, SteamOS 3.5, Fedora, Arch and later). |
 | Windows | `d2d-<version>-Windows-AMD64.zip` | Windows 10 or newer, x64. |
-| macOS | `d2d-<version>-macOS-arm64.tar.gz` | Apple Silicon, macOS 13.3 (Ventura) or newer. See below. |
+| macOS | `d2d-<version>-macOS-x86_64.tar.gz` | macOS 13.3 (Ventura) or newer. An Intel build for now: Apple Silicon Macs run it through Rosetta 2. See below. |
 | Android | `d2d-<version>-android.apk` | arm64, Android 8 or newer; touch controls or a controller. On first start, pick the folder with your game files (about 1.1 GB are copied). |
 
 **macOS, the first start.** The build is ad-hoc signed but not notarized (there is no
 Apple developer account behind it). Installed through the Warpzone launcher it just starts.
 Downloaded by hand, macOS stops it the first time: run
-`xattr -dr com.apple.quarantine d2d-*-macOS-arm64` in Terminal once, or right-click `d2d`,
+`xattr -dr com.apple.quarantine d2d-*-macOS-*` in Terminal once, or right-click `d2d`,
 choose *Open* and confirm (macOS 15: *System Settings → Privacy & Security → Open Anyway*).
 
 **Your game files.** Diablo II + Lord of Destruction, version 1.14d. An older install works

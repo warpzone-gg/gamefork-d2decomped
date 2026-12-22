@@ -8,7 +8,7 @@ built without a backend (`-DD2COUCH_SENTRY_BACKEND=none`). CI builds them for ev
 | Step | Command | Result |
 |---|---|---|
 | Libraries (once per platform) | `scripts/build-deps.sh linux` / `windows` / `macos` | SDL3, OpenAL Soft (+ zlib, FFmpeg cross configure) and libwarpzone in `.state/deps/<platform>/` |
-| Build, test, package | `scripts/build-release.sh linux` / `windows` / `macos` | `build-<platform>/d2d-<ver>-Linux-x86_64.tar.gz` / `-Windows-AMD64.zip` / `-macOS-arm64.tar.gz` |
+| Build, test, package | `scripts/build-release.sh linux` / `windows` / `macos` | `build-<platform>/d2d-<ver>-Linux-x86_64.tar.gz` / `-Windows-AMD64.zip` / `-macOS-<arch>.tar.gz` |
 | Android APK | `scripts/build-android.sh` | `build-android/d2d-<ver>-android.apk` |
 
 `.tools/` and `.state/` are git-ignored. Toolchains:
@@ -19,8 +19,9 @@ built without a backend (`-DD2COUCH_SENTRY_BACKEND=none`). CI builds them for ev
   builds on Debian 12). SDL3, OpenAL Soft and libatomic sit in `lib/`.
 - **Windows**: cross-compiled on Linux with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw)
   (UCRT) in `.tools/llvm-mingw`; SDL3.dll and OpenAL32.dll beside d2d.exe, Windows 10+.
-- **macOS**: Apple's clang, Ninja and CMake (`CMAKE=$(command -v cmake)`); Apple Silicon,
-  macOS 13.3+. Ad-hoc signed, not notarized.
+- **macOS**: Apple's clang, Ninja and CMake (`CMAKE=$(command -v cmake)`), for the Mac's own
+  architecture (`MAC_ARCH`), macOS 13.3+. Ad-hoc signed, not notarized. Releases are built on
+  GitHub's Intel runner for now (its Apple Silicon runners were not available).
 - **Android**: the NDK, build-tools, platform 35 and a JDK 17 in `.tools/android/`
   (`sdk/ndk/<r27+>`, `sdk/build-tools/<35+>`, `sdk/platforms/android-35`, `jdk/`), or
   `ANDROID_SDK`, `ANDROID_NDK` and `JAVA_HOME`. The APK (package `gg.warpzone.diablo2_couch`)

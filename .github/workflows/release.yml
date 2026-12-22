@@ -134,9 +134,10 @@ jobs:
         run: |
           mkdir -p check && tar xzf build-macos/d2d-*-macOS-*.tar.gz -C check
           d=$(echo check/d2d-*-macOS-*)
-          otool -L "$d/d2d" | grep -v -e /usr/lib/ -e /System/ -e @rpath/ -e ':$' && exit 1 || true
+          # Only the system's libraries and our own lib/; every binary signed; d2d starts.
+          ! otool -L "$d/d2d" "$d"/lib/*.dylib | grep -v -e /usr/lib/ -e /System/ -e @rpath/ -e ':$'
           codesign --verify --verbose "$d/d2d" "$d"/lib/*.dylib
-          "$d/d2d" --version || true
+          "$d/d2d" --help > /dev/null
 
       - uses: actions/upload-artifact@v4
         with:
