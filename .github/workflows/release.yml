@@ -135,7 +135,7 @@ jobs:
           mkdir -p check && tar xzf build-macos/d2d-*-macOS-*.tar.gz -C check
           d=$(echo check/d2d-*-macOS-*)
           # Only the system's libraries and our own lib/; every binary signed; d2d starts.
-          ! otool -L "$d/d2d" "$d"/lib/*.dylib | grep -v -e /usr/lib/ -e /System/ -e @rpath/ -e ':$'
+          if otool -L "$d/d2d" "$d"/lib/*.dylib | grep -v -e /usr/lib/ -e /System/ -e @rpath/ -e ':$'; then exit 1; fi
           codesign --verify --verbose "$d/d2d" "$d"/lib/*.dylib
           "$d/d2d" --help > /dev/null
 
