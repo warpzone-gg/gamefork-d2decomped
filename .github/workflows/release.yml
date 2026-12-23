@@ -28,7 +28,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  WZ_VERSION: "0.3.80"            # libwarpzone and wz, github.com/warpzone-gg/warpzone releases
+  WZ_VERSION: "0.3.80"            # libwarpzone, github.com/warpzone-gg/warpzone releases (0.3.83 has no macOS build)
+  WZ_CLI_VERSION: "0.3.83"        # wz for publishing: the descriptor's `plays` needs 0.3.83
   CMAKE_VERSION: "4.4.5"
   LLVM_MAJOR: "23"                # Linux: clang + libc++ (apt.llvm.org), linked statically
   LLVM_MINGW: "20261020"          # Windows: cross-compiled with llvm-mingw (UCRT)
@@ -233,19 +234,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease \
-            --title "Diablo 2 Couch $VER" --notes-file notes.md dist/*
+            --title "D2Decomp Couch $VER" --notes-file notes.md dist/*
 
       - name: Publish on warpzone.gg
         env:
           WARPZONE_SERVER: https://warpzone.gg
           WARPZONE_PUBLISH_TOKEN: ${{ secrets.WARPZONE_PUBLISH_TOKEN }}
         run: |
-          base=https://github.com/warpzone-gg/warpzone/releases/download/v$WZ_VERSION
+          base=https://github.com/warpzone-gg/warpzone/releases/download/v$WZ_CLI_VERSION
           curl -fsSL -o SHA256SUMS.wz "$base/SHA256SUMS"
-          curl -fsSL -o "wz-$WZ_VERSION-x86_64-unknown-linux-musl" "$base/wz-$WZ_VERSION-x86_64-unknown-linux-musl"
-          grep " wz-$WZ_VERSION-x86_64-unknown-linux-musl\$" SHA256SUMS.wz | sha256sum -c -
-          chmod +x "wz-$WZ_VERSION-x86_64-unknown-linux-musl"
-          "./wz-$WZ_VERSION-x86_64-unknown-linux-musl" publish diablo2-couch "$VER" --prerelease --notes notes.md \
+          curl -fsSL -o "wz-$WZ_CLI_VERSION-x86_64-unknown-linux-musl" "$base/wz-$WZ_CLI_VERSION-x86_64-unknown-linux-musl"
+          grep " wz-$WZ_CLI_VERSION-x86_64-unknown-linux-musl\$" SHA256SUMS.wz | sha256sum -c -
+          chmod +x "wz-$WZ_CLI_VERSION-x86_64-unknown-linux-musl"
+          "./wz-$WZ_CLI_VERSION-x86_64-unknown-linux-musl" publish diablo2-couch "$VER" --prerelease --notes notes.md \
             --descriptor packaging/warpzone/diablo2-couch.toml \
             "dist/d2d-$VER-Linux-x86_64.tar.gz" "dist/d2d-$VER-Windows-AMD64.zip" \
             "dist/$MAC" "dist/d2d-$VER-android.apk"

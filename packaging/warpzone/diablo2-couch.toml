@@ -1,7 +1,8 @@
-# Diablo 2 Couch — the Warpzone descriptor (hosted releases on warpzone.gg).
+# D2Decomp Couch — the Warpzone descriptor (hosted releases on warpzone.gg).
 # Sent with each release by .github/workflows/release.yml (wz publish --descriptor).
 id = "diablo2-couch"
-name = "Diablo 2 Couch"
+name = "D2Decomp Couch"
+plays = "Diablo II: Lord of Destruction"
 steamgriddb = 37743
 tagline = "Diablo II: Lord of Destruction for up to four players on one screen — one sofa, one hero each."
 description = """

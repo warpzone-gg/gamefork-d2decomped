@@ -1,7 +1,13 @@
 # Changelog
 
-What changed for players in each Diablo 2 Couch version (previews while the couch co-op
+What changed for players in each D2Decomp Couch (formerly Diablo 2 Couch) version (previews while the couch co-op
 is young). The Warpzone launcher shows these notes with every update.
+
+## Unreleased
+
+- The game is now listed as D2Decomp Couch, "Engine for Diablo II: Lord of Destruction game
+  files", so the launcher and warpzone.gg make clear that it is an open-source engine that
+  plays your own copy, not an official release.
 
 ## v0.0.29 (2026-12-22)
 

@@ -3,7 +3,7 @@
 
 <p align="center"><img src="docs/screenshots/couch-four-heroes.jpg" alt="Four heroes on one screen in the Blood Moor, fighting a pack of Fallen" width="100%"></p>
 
-<h1 align="center">Diablo 2 Couch</h1>
+<h1 align="center">D2Decomp Couch</h1>
 
 <p align="center"><b>Diablo II: Lord of Destruction for up to four players on one screen —<br>
 one sofa, one TV or Steam Deck, one controller and one hero each.</b></p>
@@ -56,7 +56,7 @@ reimplementation of the Diablo II engine that runs natively on Linux, Windows an
 
 ## Install
 
-The easy way is the **[Warpzone launcher](https://warpzone.gg)**: it installs Diablo 2 Couch,
+The easy way is the **[Warpzone launcher](https://warpzone.gg)**: it installs D2Decomp Couch,
 keeps it up to date, shows what changed in each version and runs online co-op. Point it at
 your Diablo II folder once.
 
