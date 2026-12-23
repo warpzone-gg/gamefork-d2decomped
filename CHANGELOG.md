@@ -15,6 +15,7 @@ is young). The Warpzone launcher shows these notes with every update.
   saved as the original writes them; Dragon Talon's first two kicks land together, Lightning
   Strike, Feral Rage, Maul and Grim Ward work as in the original, monsters can land critical
   hits, floor spikes strike, wells fill again, and quests are shared with the party.
+- Android: the app is now called D2Decomp on your home screen and its start screen.
 - Warp menu: at 640x480 a player's tile wraps long words (class names, "to join" in some
   languages) instead of running past its edge.
 - Online co-op: this version still meets v0.0.29 online.

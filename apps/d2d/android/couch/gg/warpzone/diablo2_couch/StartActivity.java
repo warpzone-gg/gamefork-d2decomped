@@ -136,7 +136,7 @@ public class StartActivity extends Activity {
             int pad = (int) (32 * getResources().getDisplayMetrics().density);
             layout.setPadding(pad, pad, pad, pad);
             TextView title = new TextView(this);
-            title.setText("Diablo 2 Couch");
+            title.setText("D2Decomp");
             title.setTextColor(Color.rgb(0xd6, 0xb3, 0x6a));
             title.setTextSize(28);
             title.setGravity(Gravity.CENTER);
