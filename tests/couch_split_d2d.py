@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Fork (Diablo 2 Couch): the split view (apps/d2d/session/couch_views.cpp).
 
-Usage: couch_split_d2d.py <path-to-d2d>
+Usage: couch_split_d2d.py <path-to-d2d> [640x480]
 
 Two pads in a headless co-op game (coop_d2d.py's setup). F switches to the
 split view: the screen is two halves with a seam, each its own camera, and
 the party may spread past the shared leash. A partner's panel takes the whole
 screen again. F once more: the shared view, the party gathered on one screen.
+With 640x480, the same in game.exe's smaller in-game screen (`resolution = 0`).
 Skips without the MPQs.
 """
 import atexit, os, struct, subprocess, sys, tempfile, time
@@ -34,10 +35,11 @@ for index, name in enumerate(["Alpha", "Beta", "Gamma"]):   # expansion softcore
         f.write(b)
     stamp = 2_000_000_000 - index * 60     # char select lists newest file time first (FUN_00438ad0)
     os.utime(os.path.join(saves, name + ".d2s"), (stamp, stamp))
+small = sys.argv[2:] == ["640x480"]
 patch = os.environ.get("D2_PATCH_INSTALLER")
-if patch and os.path.exists(patch):
-    with open(os.path.join(user, "d2d.cfg"), "w") as f:
-        f.write(f"patch = {patch}\n")
+with open(os.path.join(user, "d2d.cfg"), "w") as f:
+    if patch and os.path.exists(patch): f.write(f"patch = {patch}\n")
+    if small: f.write("resolution = 0\n")
 
 sock_path = os.path.join(tempfile.gettempdir(), f"d2d_split_{os.getpid()}.sock")
 proc = subprocess.Popen([d2d, "--headless", "--no-save", "--seed", "3", "--data", data, "--devctl", sock_path, "--start-screen", "charselect"],
@@ -129,16 +131,21 @@ cmd("pad 2 plug"); frames(10)
 press(2, "a")                                  # Beta joins
 assert set(players()) == {"Alpha", "Beta"}, players()
 shots = os.environ.get("SPLIT_SHOTS", home)
+if small: shots = os.path.join(shots, "640x480"); os.makedirs(shots, exist_ok=True)
 
 shared = os.path.join(shots, "split-shared.png")
 cmd("screenshot " + shared); frames(2)
 assert not seam(shared), "a seam in the shared view"
+assert png_pixels(shared)[1] == (480 if small else 600), png_pixels(shared)[:2]
 
 cmd("key F"); frames(10)
 assert "couch: the split view" in log(), log()[-2000:]
 split = os.path.join(shots, "split-two.png")
 cmd("screenshot " + split); frames(2)
 assert seam(split), "no seam in the split view"
+# The halves' horizontal seam is not there with two: the frame's own height, not 600 rows.
+width, height, channels, rows = png_pixels(split)
+assert len(rows) == height and len(rows[-1]) == width * channels
 
 # Beta walks off far: past the shared leash, still held by the split one.
 # (Down-left, then down: the open way out of the camp from where seed 3 starts them.)

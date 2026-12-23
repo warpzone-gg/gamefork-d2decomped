@@ -166,6 +166,9 @@ if (Python3_Interpreter_FOUND)
     add_test(NAME couch_i18n_d2d
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/couch_i18n_d2d.py $<TARGET_FILE:d2d>)
     list(APPEND d2d_quest_tests couch_i18n_d2d)
+    add_test(NAME couch_i18n_640_d2d   # the warp menu's player tiles at 640x480
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/couch_i18n_d2d.py $<TARGET_FILE:d2d> 640x480)
+    list(APPEND d2d_quest_tests couch_i18n_640_d2d)
     # Fork: the mod set chosen in the Warpzone launcher loads, in its order.
     add_test(NAME couch_mods_d2d
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/couch_mods_d2d.py $<TARGET_FILE:d2d>)
@@ -179,6 +182,9 @@ if (Python3_Interpreter_FOUND)
     add_test(NAME couch_split_d2d
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/couch_split_d2d.py $<TARGET_FILE:d2d>)
     list(APPEND d2d_quest_tests couch_split_d2d)
+    add_test(NAME couch_split_640_d2d   # upstream's 640x480 in-game screen
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/couch_split_d2d.py $<TARGET_FILE:d2d> 640x480)
+    list(APPEND d2d_quest_tests couch_split_640_d2d)
     set_tests_properties(smoke_d2d coop_d2d coop_lobby_d2d keyboard_bindings_d2d pad_identify_classic_d2d pad_identify_d2d pad_controls_ux_d2d pad_portal_d2d pad_seed_d2d pad_skill_use_d2d pad_use_d2d touch_controls_d2d touch_corpse_d2d ${d2d_quest_tests}
                          PROPERTIES SKIP_RETURN_CODE ${d2d_skip_code})
 endif()

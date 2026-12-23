@@ -8,6 +8,7 @@
 #include "frontend/frontend.hpp"
 #include "input/gamepad.hpp"
 #include "frontend/lobby.hpp"
+#include "screen.hpp"
 #include "session.hpp"
 
 #include <achievements.hpp>   // fork: the kit achievements (components/couch)
@@ -215,7 +216,7 @@ const GlyphImage& glyph(std::string_view name, int height, pad::Family family) {
 
 void darken(std::vector<std::uint8_t>& framebuffer, int x, int top, int width, int height, int keep) {
     const int fb_w = fb_width(framebuffer);
-    for (int y = std::max(top, 0); y < std::min(top + height, int(kScreenHeight)); ++y)
+    for (int y = std::max(top, 0); y < std::min(top + height, fb_height()); ++y)
         for (int px = std::max(x, 0); px < std::min(x + width, fb_w); ++px) {
             auto* p = &framebuffer[(std::size_t(y) * std::size_t(fb_w) + std::size_t(px)) * 4];
             for (int c = 0; c < 3; ++c) p[c] = std::uint8_t(p[c] * keep / 256);
@@ -224,7 +225,7 @@ void darken(std::vector<std::uint8_t>& framebuffer, int x, int top, int width, i
 
 void fill(std::vector<std::uint8_t>& framebuffer, int x, int top, int width, int height, std::array<std::uint8_t, 3> rgb) {
     const int fb_w = fb_width(framebuffer);
-    for (int y = std::max(top, 0); y < std::min(top + height, int(kScreenHeight)); ++y)
+    for (int y = std::max(top, 0); y < std::min(top + height, fb_height()); ++y)
         for (int px = std::max(x, 0); px < std::min(x + width, fb_w); ++px) {
             auto* p = &framebuffer[(std::size_t(y) * std::size_t(fb_w) + std::size_t(px)) * 4];
             p[0] = rgb[0]; p[1] = rgb[1]; p[2] = rgb[2];
@@ -240,7 +241,7 @@ void ring(std::vector<std::uint8_t>& framebuffer, int cx, int cy, int r, int thi
             const float d = std::sqrt(float(x * x + y * y));
             if (d > float(r) || d < float(r - thick)) continue;
             const int px = cx + x, py = cy + y;
-            if (px < 0 || px >= fb_w || py < 0 || py >= int(kScreenHeight)) continue;
+            if (px < 0 || px >= fb_w || py < 0 || py >= fb_height()) continue;
             float angle = std::atan2(float(x), float(-y)) / (2.f * 3.14159265f);   // 0 at the top, clockwise
             if (angle < 0) angle += 1.f;
             const auto& c = angle < fraction ? rgb : rest;
@@ -344,7 +345,7 @@ int draw_text(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const 
     const int fb_w = fb_width(framebuffer);
     if (all_in_font(font, text)) {
         const auto latin1 = latin1_of(text);
-        font.draw_tinted(framebuffer, std::uint32_t(fb_w), kScreenHeight, text_pal(scene), x, top, latin1, rgb[0], rgb[1], rgb[2]);
+        font.draw_tinted(framebuffer, std::uint32_t(fb_w), std::uint32_t(fb_height()), text_pal(scene), x, top, latin1, rgb[0], rgb[1], rgb[2]);
         return font.measure(latin1);
     }
     // Unifont is 16 px: centred on the font's line (10 px for font16, 19 for font30).
@@ -355,7 +356,7 @@ int draw_text(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const 
         if (!g) continue;
         for (int row = 0; row < 16; ++row) {
             const int py = glyph_top + row;
-            if (py < 0 || py >= int(kScreenHeight)) continue;
+            if (py < 0 || py >= fb_height()) continue;
             const auto bits = g->rows[std::size_t(row)];
             for (int col = 0; col < g->width; ++col) {
                 if (!(bits & (0x8000u >> unsigned(col)))) continue;
@@ -606,7 +607,7 @@ int draw_glyph(std::vector<std::uint8_t>& framebuffer, int x, int top, int heigh
     const int fb_w = fb_width(framebuffer);
     for (int y = 0; y < image.height; ++y) {
         const int fy = top + y;
-        if (fy < 0 || fy >= int(kScreenHeight)) continue;
+        if (fy < 0 || fy >= fb_height()) continue;
         for (int px = 0; px < image.width; ++px) {
             const int fx = x + px;
             if (fx < 0 || fx >= fb_w) continue;
@@ -638,6 +639,36 @@ int draw_hint(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const 
     const int text_top = top + (kHintHeight - font.line_height()) / 2;
     return glyph_w + 5 + print(framebuffer, scene, font, x + glyph_w + 5, text_top, label, rgb);
 }
+
+namespace {
+// A hint at most `width` px wide: a label that does not fit beside the glyph is wrapped there
+// ("Учётная запись" in a 640x480 tile). Returns the height drawn.
+int draw_hint_in(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const d2d::font::Font& font, int x, int top, int width,
+                 std::string_view button, std::string_view key, std::string_view label, std::array<std::uint8_t, 3> rgb, pad::Family family) {
+    if (hint_width(font, button, key, label) <= width) {
+        draw_hint(framebuffer, scene, font, x, top, button, key, label, rgb, family);
+        return kHintHeight;
+    }
+    const int glyph_w = draw_glyph(framebuffer, x, top, kHintHeight, hint_glyph(button, key), family);
+    int text_top = top + (kHintHeight - font.line_height()) / 2;
+    for (const auto& line : wrap(font, label, width - glyph_w - 5)) {
+        print(framebuffer, scene, font, x + glyph_w + 5, text_top, line, rgb);
+        text_top += 16;
+    }
+    return std::max(kHintHeight, text_top - top);
+}
+
+// `text` wrapped into `width`, 16 px a line; returns the height drawn.
+int print_in(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const d2d::font::Font& font, int x, int top, int width,
+             std::string_view text, std::array<std::uint8_t, 3> rgb) {
+    int line_top = top;
+    for (const auto& line : wrap(font, text, width)) {
+        print(framebuffer, scene, font, x, line_top, line, rgb);
+        line_top += 16;
+    }
+    return line_top - top;
+}
+}  // namespace
 
 void input_pad(pad::Family family) { if (g_input) wz_input_pad(g_input, wz_family(family)); }
 void input_pad_plugged(pad::Family family, bool in) {
@@ -1643,7 +1674,9 @@ void Couch::prompt_input(Frame& f, const Pads& pads) {
 
 void Couch::draw(std::vector<std::uint8_t>& framebuffer, Screen screen, const Scene& scene, const ClientSession& session, const Lobby& lobby, const Gamepads& gamepads) {
     const int fb_w = fb_width(framebuffer);
-    const int side = (fb_w - int(kScreenWidth)) / 2;
+    // In the game the UI is game.exe's screen (800x600 or 640x480, screen.hpp), centred in a wider view.
+    const int ui_w = screen == Screen::InGame ? ui_width() : int(kScreenWidth), ui_h = fb_height();
+    const int side = (fb_w - ui_w) / 2, hints_y = ui_h - 80;
     const auto family = gamepads.primary() ? gamepads.primary()->family : pad::Family::Xbox;
     const auto& font = scene.font;
     // Character select: whose account each seat plays.
@@ -1676,20 +1709,20 @@ void Couch::draw(std::vector<std::uint8_t>& framebuffer, Screen screen, const Sc
         const auto online = online::status_line();
         if (online != shown) { shown = online; changed = frames_; d2d::log::info("online: the room's line: {}", online.empty() ? "-" : online); }
         if (!online.empty() && (screen == Screen::CharSelect || frames_ - changed < 250)) {
-            const int width = text_width(font, online), left = side + (int(kScreenWidth) - width) / 2;
+            const int width = text_width(font, online), left = side + (ui_w - width) / 2;
             darken(framebuffer, left - 8, 6, width + 16, 20, 60);
             print(framebuffer, scene, font, left, 9, online, kGold);
         }
     }
     // Typing outside character select (the warp menu's Players page).
     if (typing_ && screen == Screen::InGame) {
-        darken(framebuffer, side + 200, 260, 400, 60, 80);
-        print(framebuffer, scene, font, side + 215, 275, tr(typing_->link ? "typing-link-code" : "typing-new-account", { { "text", typing_->text + ((frames_ / 20) % 2 ? "_" : "") } }), kWhite);
+        darken(framebuffer, side + ui_w / 2 - 200, ui_h / 2 - 40, 400, 60, 80);
+        print(framebuffer, scene, font, side + ui_w / 2 - 185, ui_h / 2 - 25, tr(typing_->link ? "typing-link-code" : "typing-new-account", { { "text", typing_->text + ((frames_ / 20) % 2 ? "_" : "") } }), kWhite);
     }
     // A sync question.
     if (!prompts_.empty() && screen != Screen::InGame && screen != Screen::Video) {
         const auto& prompt = prompts_.front();
-        const int width = 560, left = side + (int(kScreenWidth) - width) / 2, top = 220;
+        const int width = 560, left = side + (ui_w - width) / 2, top = 220;
         darken(framebuffer, left, top, width, 150, 60);
         fill(framebuffer, left, top, width, 2, kGold);
         print(framebuffer, scene, font, left + 20, top + 14, prompt.title, kGold);
@@ -1715,7 +1748,7 @@ void Couch::draw(std::vector<std::uint8_t>& framebuffer, Screen screen, const Sc
         int top = 8;
         for (const auto& toast : toasts_) {
             const auto who = tr("achievement-toast", { { "seat", toast.seat + 1 } });
-            const int width = std::max(text_width(font, who), text_width(font, toast.name)) + 32, left = side + (int(kScreenWidth) - width) / 2;
+            const int width = std::max(text_width(font, who), text_width(font, toast.name)) + 32, left = side + (ui_w - width) / 2;
             darken(framebuffer, left, top, width, 44, 70);
             fill(framebuffer, left, top, width, 2, kGold);
             print(framebuffer, scene, font, left + 16, top + 6, who, kSeatColours[std::size_t(std::clamp(toast.seat, 0, 3))]);
@@ -1726,8 +1759,9 @@ void Couch::draw(std::vector<std::uint8_t>& framebuffer, Screen screen, const Sc
     if (!menu_.open || screen != Screen::InGame) return;
 
     // The warp menu: the game's summary, a tile per player, the bindings.
-    darken(framebuffer, 0, 0, fb_w, int(kScreenHeight), 90);
-    const int left = side + 60, width = int(kScreenWidth) - 120;
+    darken(framebuffer, 0, 0, fb_w, ui_h, 90);
+    const int margin = ui_w < 800 ? 20 : 60;   // the 640x480 screen keeps the tiles wide enough
+    const int left = side + margin, width = ui_w - 2 * margin;
     const auto members = party_of(session);
     const auto summary = tr("menu-summary", { { "act", tr(std::format("act-{}", std::clamp(session.view_act(), 0, 4) + 1)) },
                                               { "difficulty", difficulty_word(session.hero.character.header.active_difficulty()) },
@@ -1757,8 +1791,8 @@ void Couch::draw(std::vector<std::uint8_t>& framebuffer, Screen screen, const Sc
             y += row == 2 || row == 3 ? 40 : 24;
         }
         int x = left;
-        x += draw_hint(framebuffer, scene, font, x, 520, "south", "key:enter", tr("hint-choose"), kGold, family) + 24;
-        draw_hint(framebuffer, scene, font, x, 520, "east", "key:esc", tr("hint-back"), kGold, family);
+        x += draw_hint(framebuffer, scene, font, x, hints_y, "south", "key:enter", tr("hint-choose"), kGold, family) + 24;
+        draw_hint(framebuffer, scene, font, x, hints_y, "east", "key:esc", tr("hint-back"), kGold, family);
         return;
     }
     if (menu_.page == 2) {
@@ -1775,13 +1809,13 @@ void Couch::draw(std::vector<std::uint8_t>& framebuffer, Screen screen, const Sc
         }
         if (!menu_.listing && row == 0) print(framebuffer, scene, font, left, y, tr("switch-none"), kGrey);
         int x = left;
-        x += draw_hint(framebuffer, scene, font, x, 520, "south", "key:enter", tr("hint-warp-there"), kGold, family) + 24;
-        draw_hint(framebuffer, scene, font, x, 520, "east", "key:esc", tr("hint-back"), kGold, family);
+        x += draw_hint(framebuffer, scene, font, x, hints_y, "south", "key:enter", tr("hint-warp-there"), kGold, family) + 24;
+        draw_hint(framebuffer, scene, font, x, hints_y, "east", "key:esc", tr("hint-back"), kGold, family);
         return;
     }
 
     // A tile per seat.
-    const int tile_w = (width - 3 * 12) / 4;
+    const int tile_w = (width - 3 * 12) / 4, inner = tile_w - 16;
     for (int seat = 0; seat < 4; ++seat) {
         const int x = left + seat * (tile_w + 12), top = 170;
         const auto member = std::ranges::find(members, seat, &Member::seat);
@@ -1792,21 +1826,18 @@ void Couch::draw(std::vector<std::uint8_t>& framebuffer, Screen screen, const Sc
         if (menu_.page == 1 && menu_.pick == seat) { fill(framebuffer, x, top + 196, tile_w, 4, kGold); }
         print(framebuffer, scene, font, x + 10, top + 14, tr("player-seat", { { "seat", seat + 1 } }), in ? colour : kGrey);
         if (!in) {
-            draw_hint(framebuffer, scene, font, x + 10, top + 44, "menu", "", tr("hint-to-join"), kGrey, family);
+            draw_hint_in(framebuffer, scene, font, x + 10, top + 44, inner, "menu", "", tr("hint-to-join"), kGrey, family);
             continue;
         }
         const auto& account = seat_account[std::size_t(seat)];
         print(framebuffer, scene, font, x + 10, top + 40, account.empty() ? tr("guest") : account_name(account), kWhite);
-        print(framebuffer, scene, font, x + 10, top + 70, member->hero.empty() ? tr("tile-choosing-hero") : member->hero, kGold);
+        if (member->hero.empty()) print_in(framebuffer, scene, font, x + 10, top + 70, inner, tr("tile-choosing-hero"), kGold);
+        else print(framebuffer, scene, font, x + 10, top + 70, member->hero, kGold);
         if (member->level > 0) {   // two lines when it is too wide ("Stufe 12 Totenbeschwörer")
-            int line_top = top + 90;
-            for (const auto& line : wrap(font, tr("tile-level", { { "level", member->level }, { "class", class_word(member->cls) } }), tile_w - 16)) {
-                print(framebuffer, scene, font, x + 10, line_top, line, kWhite);
-                line_top += 16;
-            }
+            print_in(framebuffer, scene, font, x + 10, top + 90, inner, tr("tile-level", { { "level", member->level }, { "class", class_word(member->cls) } }), kWhite);
         }
         const int pad = last_pad_[std::size_t(seat)];
-        if (pad == -2) print(framebuffer, scene, font, x + 10, top + 130, tr("tile-controller-lost"), kRed);
+        if (pad == -2) print_in(framebuffer, scene, font, x + 10, top + 130, inner, tr("tile-controller-lost"), kRed);
         else if (pad >= 0) {
             const auto found = std::ranges::find(gamepads.pads(), SDL_JoystickID(pad), &Gamepads::Pad::id);
             draw_glyph(framebuffer, x + 10, top + 126, 22, "south", found != gamepads.pads().end() ? found->family : family);
@@ -1816,22 +1847,22 @@ void Couch::draw(std::vector<std::uint8_t>& framebuffer, Screen screen, const Sc
             print(framebuffer, scene, font, x + 50, top + 130, tr("tile-playing"), kWhite);
         }
         if (menu_.page == 1 && menu_.pick == seat) {
-            draw_hint(framebuffer, scene, font, x + 10, top + 156, "west", "key:A", tr("hint-account"), kGold, family);
-            if (pad == -2) draw_hint(framebuffer, scene, font, x + 10, top + 176, "north", "key:D", tr("hint-leave"), kGold, family);
+            const int below = top + 152 + draw_hint_in(framebuffer, scene, font, x + 10, top + 152, inner, "west", "key:A", tr("hint-account"), kGold, family);
+            if (pad == -2) draw_hint_in(framebuffer, scene, font, x + 10, below + 2, inner, "north", "key:D", tr("hint-leave"), kGold, family);
         }
     }
     // The bindings, the same in every Warpzone game.
     int x = left;
     if (menu_.page == 1) {
-        x += draw_hint(framebuffer, scene, font, x, 520, "dpad-leftright", "key:left", tr("hint-player"), kGold, family) + 24;
-        draw_hint(framebuffer, scene, font, x, 520, "east", "key:esc", tr("hint-back"), kGold, family);
+        x += draw_hint(framebuffer, scene, font, x, hints_y, "dpad-leftright", "key:left", tr("hint-player"), kGold, family) + 24;
+        draw_hint(framebuffer, scene, font, x, hints_y, "east", "key:esc", tr("hint-back"), kGold, family);
         return;
     }
     for (const auto& b : menu_bindings()) {
         if (b.action == "change_mode") continue;   // beside the summary
-        x += draw_hint(framebuffer, scene, font, x, 520, b.button, b.key, b.label, kGold, family) + 4;
+        x += draw_hint(framebuffer, scene, font, x, hints_y, b.button, b.key, b.label, kGold, family) + 4;
         if (b.hold) {   // held, not pressed: the ring fills while it is held
-            ring(framebuffer, x + 8, 520 + kHintHeight / 2, 8, 3, b.action == "quit_to_menu" ? menu_.hold : 0.f, kGold, { 90, 80, 60 });
+            ring(framebuffer, x + 8, hints_y + kHintHeight / 2, 8, 3, b.action == "quit_to_menu" ? menu_.hold : 0.f, kGold, { 90, 80, 60 });
             x += 16;
         }
         x += 20;

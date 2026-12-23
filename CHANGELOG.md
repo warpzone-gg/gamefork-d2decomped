@@ -3,11 +3,21 @@
 What changed for players in each D2Decomp Couch (formerly Diablo 2 Couch) version (previews while the couch co-op
 is young). The Warpzone launcher shows these notes with every update.
 
-## Unreleased
+## v0.0.30 (2026-12-23)
 
 - The game is now listed as D2Decomp Couch, "Engine for Diablo II: Lord of Destruction game
   files", so the launcher and warpzone.gg make clear that it is an open-source engine that
   plays your own copy, not an official release.
+- 640x480: the Video Options' Resolution now has the original's smaller in-game screen
+  (from D2Decomp). The split view, the warp menu and the couch's notices fit it too.
+- From D2Decomp: a death by another player (or their minion) costs no experience; the Rite
+  of Passage gives its experience as in the original; quests, waypoints and skills are
+  saved as the original writes them; Dragon Talon's first two kicks land together, Lightning
+  Strike, Feral Rage, Maul and Grim Ward work as in the original, monsters can land critical
+  hits, floor spikes strike, wells fill again, and quests are shared with the party.
+- Warp menu: at 640x480 a player's tile wraps long words (class names, "to join" in some
+  languages) instead of running past its edge.
+- Online co-op: this version still meets v0.0.29 online.
 
 ## v0.0.29 (2026-12-22)
 

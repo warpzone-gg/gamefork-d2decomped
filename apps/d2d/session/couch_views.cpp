@@ -8,6 +8,7 @@
 #include "session.hpp"
 
 #include "load.hpp"
+#include "screen.hpp"
 
 #include <lan.hpp>
 #include <log.hpp>
@@ -69,7 +70,7 @@ auto ClientSession::split_members() const -> std::vector<int> {
 auto ClientSession::draw(std::vector<std::uint8_t>& framebuffer, const Mouse& mouse, std::uint32_t frame_ms) -> void {
     const auto ids = split_members();
     if (ids.empty()) { split_follow = -1; draw_whole(framebuffer, mouse, frame_ms); return; }
-    const int width = fb_width(framebuffer), height = int(kScreenHeight);
+    const int width = fb_width(framebuffer), height = fb_height();
     struct Part { int x, y, w, h; };
     std::vector<Part> parts;
     if (ids.size() == 2) parts = { { 0, 0, width / 2, height }, { width / 2, 0, width - width / 2, height } };
@@ -83,7 +84,7 @@ auto ClientSession::draw(std::vector<std::uint8_t>& framebuffer, const Mouse& mo
         const auto& part = parts[index];
         split_follow = ids[index];
         split_dx = float(part.x + part.w / 2 - width / 2);
-        split_dy = float(part.y + part.h / 2 - kViewY);
+        split_dy = float(part.y + part.h / 2 - camera_screen_y());
         draw_whole(split_scratch, index == 0 ? mouse : away, frame_ms);
         for (int y = part.y; y < part.y + part.h; ++y) {
             const auto at = (std::size_t(y) * std::size_t(width) + std::size_t(part.x)) * 4;

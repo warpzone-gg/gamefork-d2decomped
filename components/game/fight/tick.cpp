@@ -26,6 +26,7 @@
 #include <merc.hpp>
 #include <missile_hits.hpp>
 #include <monsters.hpp>
+#include <montypes.hpp>
 #include <motion.hpp>
 #include <overlays.hpp>
 #include <points.hpp>
@@ -57,6 +58,19 @@
 #include <vector>
 
 namespace d2d::game {
+
+namespace {
+
+int mon_bin_row(const GameData& game_data, std::size_t bin_id) {
+    if (bin_id < game_data.mon_bin.size()) return int(game_data.mon_bin[bin_id]);
+    return game_data.mon_bin.empty() ? int(bin_id) : -1;
+}
+
+const d2d::rules::MonType* mon_type_at(const GameData& game_data, int type) {
+    return type >= 0 && std::size_t(type) < game_data.monsters.types.size() ? &game_data.monsters.types[std::size_t(type)] : nullptr;
+}
+
+}  // namespace
 
 // A monster's or summon's max damage is its last swing's
 // (rules::swing_max_damage), the merc's its max damage stats (merc_foe).
@@ -279,13 +293,15 @@ auto Fight::cast(int skill, std::uint32_t now_ms, std::optional<std::pair<float,
     }
 
 // Frenzy's state (FUN_005d8c70): each hit that lands raises it a level,
-// up to the skill's, for auralencalc ticks; its aurastats (velocitypercent
+// up to the skill's (Feral Rage's and Maul's, FUN_005c77c0: up to their
+// calc2, level / 2 + 3), for auralencalc ticks; its aurastats (velocitypercent
 // dm34, attackrate dm56) are taken at that level.
 auto Fight::frenzy(const d2d::rules::Skill& skill, std::uint32_t now_ms) -> void {
         const int lvl = skill_level ? skill_level(skill.id) : 1;
         const auto env = calc_env();
         const auto found = std::ranges::find(actor->self_states, skill.id, &SelfState::skill);
-        const int frenzy_charges = std::min(found == actor->self_states.end() ? 1 : found->level + 1, lvl);
+        const int most = skill.srvdofunc == ServerDoFunction::kStackingStrike ? d2d::rules::eval_calc(game_data->skills, skill.calc[1], env, skill.id, lvl) : lvl;
+        const int frenzy_charges = std::min(found == actor->self_states.end() ? 1 : found->level + 1, most);
         const auto until = now_ms + std::uint32_t(std::max(d2d::rules::eval_calc(game_data->skills, skill.auralen, env, skill.id, lvl), 1)) * 40;
         if (found == actor->self_states.end()) actor->self_states.push_back({ skill.id, frenzy_charges, until, actor->next_effect_instance() });
         else *found = { skill.id, frenzy_charges, until, found->instance };
@@ -294,7 +310,7 @@ auto Fight::frenzy(const d2d::rules::Skill& skill, std::uint32_t now_ms) -> void
 auto Fight::next_target() -> bool {
         const auto* skill = game_data->skills.get(actor->swing_skill);
         if (skill && skill->srvdofunc == ServerDoFunction::kRepeatedHit) { other_target(); return actor->attack_mon >= 0; }
-        return actor->attack_mon >= 0 && monsters[std::size_t(actor->attack_mon)].alive();
+        return actor->attack_mon >= 0 && std::size_t(actor->attack_mon) < monsters.size() && monsters[std::size_t(actor->attack_mon)].alive();
     }
 
 // The range of the weapon in hand (FUN_00622870: FUN_0063c9b0's, the
@@ -309,7 +325,7 @@ auto Fight::weapon_range() const -> int {
         return 0;
     }
 
-auto Fight::in_reach() const -> std::vector<int> {
+auto Fight::in_reach() const -> std::vector<int> {   // 0x4c7bd0: melee range + 4
         std::vector<int> out;
         if (d2d::rules::level_ids::is_town(level->id)) return out;
         auto sub = [](float cells) { return int(std::floor(cells * 5)); };
@@ -322,11 +338,13 @@ auto Fight::in_reach() const -> std::vector<int> {
             if (!std::ranges::contains(rooms, std::pair{ level, room_of(*level, monster.unit.x, monster.unit.y) })) continue;
             const int dx = sub(monster.unit.x) - player_x, dy = sub(monster.unit.y) - player_y;
             if (dx * dx + dy * dy > radius * radius) continue;
-            const int size = game_data->monsters.types[std::size_t(monster.type)].size;
+            const auto* type_info = mon_type_at(*game_data, monster.type);
+            const int size = type_info ? type_info->size : 0;
+            const int base = type_info ? type_info->base : -1;
             const int apart = d2d::rules::unit_distance(dx, dy, 2, size);
-            const bool tentacle = monster.type == int(game_data->mon_bin[0x102]) || monster.type == int(game_data->mon_bin[0x105]);
-            const bool melee = (tentacle && apart < range + 8) || apart < 1
-                            || (apart <= range + 1 && !d2d::rules::sight_blocked(player_x, player_y, 2, player_x + dx, player_y + dy, size, wall(0x804)));
+            const bool tentacle = base >= 0 && (base == mon_bin_row(*game_data, 0x102) || base == mon_bin_row(*game_data, 0x105));
+            const bool melee = d2d::rules::melee_reach(apart, range, tentacle, 0,
+                                                       [&] { return d2d::rules::sight_blocked(player_x, player_y, 2, player_x + dx, player_y + dy, size, wall(0x804)); });
             if (melee && !d2d::rules::sight_blocked(player_x, player_y, 0, player_x + dx, player_y + dy, 0, wall(0x04))) out.push_back(int(i));
         }
         return out;
@@ -352,9 +370,11 @@ auto Fight::engage(std::uint32_t now_ms) -> std::optional<std::pair<float, float
             return std::pair{ struck->player.x, struck->player.y };
         }
         if (actor->attack_mon < 0 || actor->pmode >= 0) return std::nullopt;
+        if (std::size_t(actor->attack_mon) >= monsters.size()) { actor->attack_mon = -1; return std::nullopt; }
         const auto& target = monsters[std::size_t(actor->attack_mon)];
         // Dead, or turned to the player's side while the button was held (Conversion): dropped, as
         // World::apply turns a fresh command on it away.
+        // 0x4814a0
         if (!target.alive() || target.ally_not_interact(*game_data, mon_level ? mon_level->id : 0)) { actor->attack_mon = -1; return std::nullopt; }
         const auto* skill = game_data->skills.get(actor->attack_skill);
         if (skill && (missile_skill(*skill) || spot_skill(*skill))) {   // from here, at it
@@ -386,10 +406,13 @@ auto Fight::melee_reach_to(const Monster& target, bool blow, bool allow_moving) 
         // Passing `allow_moving = false` enforces literal `extra = 0` (e.g. Sacrifice start FUN_005ce790 at 0x5ce7ec).
         const auto sub = [](float cells) { return int(std::floor(cells * 5)); };
         const int from_x = sub(actor->player.x), from_y = sub(actor->player.y), to_x = sub(target.unit.x), to_y = sub(target.unit.y);
-        const int size = game_data->monsters.types[std::size_t(target.type)].size;
-        const bool tentacle = target.type == int(game_data->mon_bin[0x102]) || target.type == int(game_data->mon_bin[0x105]);
-        const bool vulture = target.type == int(game_data->mon_bin[0x6e]);
-        const int mode = target.unit.walking ? 2 : vulture && target.mode == "S1" ? 8 : vulture && target.mode == "S2" ? 9 : 1;
+        const auto* type_info = mon_type_at(*game_data, target.type);
+        const int size = type_info ? type_info->size : 0;
+        const int base = type_info ? type_info->base : -1;
+        const int watcher_row = mon_bin_row(*game_data, 0x102), tentacle_row = mon_bin_row(*game_data, 0x105), vulture_row = mon_bin_row(*game_data, 0x6e);
+        const bool tentacle = base >= 0 && (base == watcher_row || base == tentacle_row);
+        const bool vulture = base >= 0 && base == vulture_row;
+        const int mode = (target.unit.walking || target.mode == "WL") ? 2 : target.mode == "RN" ? 0xf : target.mode == "S1" ? 8 : target.mode == "S2" ? 9 : 1;
         const int extra = blow || (allow_moving && d2d::rules::unit_moving(d2d::rules::UnitType::kMonster, mode, vulture ? 0x6e : -1)) ? 1 : 0;
         const auto wall = [this](int at_x, int at_y) { return level->blocked((float(at_x) + 0.5f) / 5, (float(at_y) + 0.5f) / 5, 0x804); };
         return d2d::rules::melee_reach(d2d::rules::unit_distance(from_x - to_x, from_y - to_y, 2, size), weapon_range(), tentacle, extra,
@@ -804,9 +827,9 @@ auto Fight::world(bool in_moor, std::uint32_t now_ms, float elapsed, const Crowd
                 // A row's ProgSound (+0x34) plays only where a client function plays it, never on a loop of its
                 // animation: do 9 (FUN_004d39c0, Meteor's centre with its skill) once at age CltParam1 - 2, FUN_004ba790
                 // first stopping one playing on it (no do-9 row has a TravelSound); do 51's recycler blast at its birth
-                // (missiles_update); the Andariel control's columns (FUN_004d5310 -> FUN_004ce850 at age 0x13b), which
-                // d2d doesn't make.
+                // (missiles_update).
                 // Molten Boulder's (do 47, FUN_004d5950) as each bounce comes off its count (FUN_004da320).
+                // ponytail: the Andariel control's columns (0x4d5310 -> 0x4ce850 at age 0x13b) aren't made.
                 if (const int age = int(now_ms - missile.born) / 40; missile.info->clt_do == 47 && missile.info->prog_sound > 0 && age > 0 && age != missile.prog_sound_phase
                     && d2d::rules::motion_after(missile.motion, age).bounces < d2d::rules::motion_after(missile.motion, age - 1).bounces) {
                     cues.cue_on(missile.sound ? unit_key(kSoundOnMissile, missile.sound) : 0, missile.info->prog_sound, now_ms, missile.x, missile.y);
@@ -852,8 +875,9 @@ auto Fight::world(bool in_moor, std::uint32_t now_ms, float elapsed, const Crowd
                     // FUN_005a8730: the player's side's missile passes a monster on its side (rogue2, a converted
                     // one) by, unless CollideFriend (FUN_00554200: the owner, a player, against its alignment).
                     if (d2d::rules::friends(2, monster.align) && !(missile.info && missile.info->collide_friend)) continue;
-                    if (const int size = game_data->monsters.types[std::size_t(monster.type)].size;
-                        moving ? !missile_struck(*level, missile, monster.unit.x, monster.unit.y, size) : !standing_struck(missile, monster.unit.x, monster.unit.y, size)) continue;
+                    const auto* type_info = mon_type_at(*game_data, monster.type);
+                    const int size = type_info ? type_info->size : 0;
+                    if (moving ? !missile_struck(*level, missile, monster.unit.x, monster.unit.y, size) : !standing_struck(missile, monster.unit.x, monster.unit.y, size)) continue;
                     if (missile.row_cloud) {                       // a shrine's gas cloud: its poison on each monster it reaches, once
                         if (std::ranges::contains(*missile.struck, int(i))) continue;
                         missile.struck->push_back(int(i));
@@ -928,6 +952,10 @@ auto Fight::world(bool in_moor, std::uint32_t now_ms, float elapsed, const Crowd
             for (const auto& flown : flying)
                 if (now_ms < flown.dies && !std::ranges::contains(missiles, flown.sound, &Missile::sound))
                     cues.cue_on(unit_key(kSoundOnMissile, flown.sound), flown.hit_sound, now_ms, flown.x, flown.y);
+            for (auto& monster : monsters) {
+                if (near_players(monster.unit.x, monster.unit.y)) monster_sounds(monster, now_ms);
+                else { monster.seq_sounds = 0; monster.skill_sound = -1; }   // a far Jab's event-3 rows and skill start go unheard, not saved for later
+            }
             std::ranges::move(pending, std::back_inserter(missiles));
             pending.clear();
             // Each missile its sound id (its identity on the client: View::Shot::sound) before any view sees
@@ -938,10 +966,6 @@ auto Fight::world(bool in_moor, std::uint32_t now_ms, float elapsed, const Crowd
                     cues.cue_on(unit_key(kSoundOnMissile, missile.sound), missile.info->travel_sound, now_ms, missile.x, missile.y, missile.sound);
                     if (missile.birth_sound > 0) cues.cue_on(unit_key(kSoundOnMissile, missile.sound), missile.birth_sound, now_ms, missile.x, missile.y);   // FUN_004b9a00 on it, no delay
                 }
-            for (auto& monster : monsters) {
-                if (near_players(monster.unit.x, monster.unit.y)) monster_sounds(monster, now_ms);
-                else { monster.seq_sounds = 0; monster.skill_sound = -1; }   // a far Jab's event-3 rows and skill start go unheard, not saved for later
-            }
             for (const auto& side : sides) {
                 act_as(*side.hero);
                 hurt_side(std::span(foes).subspan(side.at, 2), now_ms);
@@ -1000,9 +1024,9 @@ auto Fight::monster_foe(Monster& monster, std::uint32_t now_ms) -> Foe {
         // capped at 75 + its max, 95 at most), 100 or more immune (combat.md "Resists", tools/emu/sk_resist.py).
         for (std::size_t k = 0; k < 4; ++k) { fighter.res_total[k] = target.res[2 + k]; fighter.res[k] = std::max(fighter.res_total[k], -100); }
         fighter.res_magic = std::max(target.res[1], -100);               // magic: the same, no cap
-        const auto& type_info = game_data->monsters.types[std::size_t(monster.type)];
+        const auto* type_info = mon_type_at(*game_data, monster.type);
         Foe foe{ monster.unit.x, monster.unit.y, monster.stats.level, monster.targetable() && monster.mode != "DT", monster.unit.walking, fighter };
-        foe.size = type_info.size; foe.threat = type_info.threat; foe.monster = &monster; foe.id = monster.id; foe.room_stamp = monster.unit.room_stamp;
+        foe.size = type_info ? type_info->size : 0; foe.threat = type_info ? type_info->threat : 0; foe.monster = &monster; foe.id = monster.id; foe.room_stamp = monster.unit.room_stamp;
         foe.seed = &monster.seed;
         monster_foe_props(*game_data, monster, foe);
         foe.pick = unit_pick(*game_data, { target.res[0], target.res[1], target.res[2], target.res[3], target.res[4] }, monster.aura, monster.aura_lvl,
@@ -1704,10 +1728,10 @@ auto Fight::monster_auras(std::vector<Foe>& foes, std::uint32_t now_ms) -> void 
                     // FUN_005cf010 applies a friendly aura directly to its caster via FUN_0056b740 (0x5cf143)
                     // before walking allies via FUN_0056b7e0(check_no_aura=1) with skill->aura_filter (0x5cf224).
                     if (!monster.alive()) continue;
-                    if (target != index
+                    if (const auto* type_info = mon_type_at(*game_data, monster.type); target != index
                         && (!in_radius(index, monster.unit.x.subtile(), monster.unit.y.subtile())
                             || !filter_takes(skill->aura_filter, monster, aura_monster.unit.x, aura_monster.unit.y, d2d::rules::friends(aura_monster.align, monster.align))
-                            || game_data->monsters.types[std::size_t(monster.type)].no_aura))
+                            || (type_info && type_info->no_aura)))
                         continue;
                     const std::string state = friendly_state(*skill, target == index);
                     const auto [held, fresh] = friendly_holder[target].try_emplace(state, aura_monster.aura_lvl, index);
@@ -1935,6 +1959,8 @@ auto Fight::enter(const Level* destination) -> void {
         }
         mon_level = destination;
         missiles.clear();
+        pending.clear();
+        kept_pending.erase(destination);
         kept_missiles.erase(destination);   // what a turn of its own left in flight (take_turn): nothing follows here either
         actor->attack_mon = actor->merc_target = -1;
         actor->hit_records.drop_self(player_key());   // FUN_00553570 -> FUN_0057c980: drop records on area change
@@ -1943,10 +1969,11 @@ auto Fight::enter(const Level* destination) -> void {
 
 auto Fight::take_turn(const Level* destination) -> void {
         if (destination == mon_level) return;
-        if (mon_level) { kept[mon_level] = std::move(monsters); kept_missiles[mon_level] = std::move(missiles); }
-        monsters.clear(); missiles.clear();
+        if (mon_level) { kept[mon_level] = std::move(monsters); kept_missiles[mon_level] = std::move(missiles); kept_pending[mon_level] = std::move(pending); }
+        monsters.clear(); missiles.clear(); pending.clear();
         if (const auto found = kept.find(destination); found != kept.end()) { monsters = std::move(found->second); kept.erase(found); }
         if (const auto found = kept_missiles.find(destination); found != kept_missiles.end()) { missiles = std::move(found->second); kept_missiles.erase(found); }
+        if (const auto found = kept_pending.find(destination); found != kept_pending.end()) { pending = std::move(found->second); kept_pending.erase(found); }
         mon_level = destination;
     }
 

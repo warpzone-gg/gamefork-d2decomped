@@ -1,4 +1,4 @@
-![D2Decomped](../assets/icon/hero.png)
+![D2Decomped](assets/icon/hero.png)
 
 # D2Decomp
 
@@ -41,20 +41,20 @@ keyboard.
 | Single player, softcore and hardcore | ✅ |
 | Gamepad (Xbox, PlayStation, Switch, Steam Deck) | ✅ remappable ([apps/d2d](apps/d2d/README.md)) |
 | Joining a game hosted by the original | 🚧 Acts I–IV checked live, Act V not yet |
-| Sound | ✅ every sound the original plays: 3,416 of the base install's 3,520 rows; the other 104 are traced as never played by stock 1.14d ([unit-sounds.md](research/re/unit-sounds.md)) |
-| Multiplayer with a d2d host | 🚧 LAN hosting for d2d clients; original clients cannot join ([LAN host](design/lan-host.md)) |
+| Sound | ✅ every sound the original plays: 3,416 of the base install's 3,520 rows; the other 104 are traced as never played by stock 1.14d ([unit-sounds.md](docs/research/re/unit-sounds.md)) |
+| Multiplayer with a d2d host | 🚧 LAN hosting for d2d clients; original clients cannot join ([LAN host](docs/design/lan-host.md)) |
 | Dedicated server | Not started |
 
 Maps, placement, drops and monster AI have been checked against the original,
 but there are still gameplay and fidelity gaps, including skills and the
-uber levels. See the [open gaps](research/re/todo.md) and
-[roadmap](PLAN.md).
+uber levels. See the [open gaps](docs/research/re/todo.md) and
+[roadmap](docs/PLAN.md).
 
 The badge is the [gap map](https://psi29a.github.io/d2decomped/gaps.html)'s
 estimate of the share of game.exe 1.14d function bytes marked ported or
 verified, based on address citations in the repository, plus the library
-code, stubs, Win32 wrappers and plumbing d2d replaces (docs/research/re/replaced.tsv)
-left out of scope on purpose (counted as done, shown as their own band); it
+code, stubs, Win32 wrappers, plumbing d2d replaces (docs/research/re/replaced.tsv)
+and Battle.net with its Warden (docs/research/re/out-of-scope.tsv) left out of scope on purpose (counted as done, shown as their own band); it
 is not a measure of gameplay
 completeness or a guarantee of correctness. It updates when the gap map is
 published after a push to `main`.
@@ -212,7 +212,7 @@ without being a programmer.
 - **The original game is the reference.** A behavior change says where in 1.14d
   it comes from (a function address, a table) and is checked against the
   original where it can be. The notes live in
-  [docs/research/re](research/re), the roadmap in [docs/PLAN.md](PLAN.md).
+  [docs/research/re](docs/research/re), the roadmap in [docs/PLAN.md](docs/PLAN.md).
 - **No game files.** Never commit data from the MPQs, the installer, or
   `game.exe`; d2d reads them from your own install.
 

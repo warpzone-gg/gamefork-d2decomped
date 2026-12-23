@@ -2,14 +2,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Fork (Diablo 2 Couch): our own text follows the launcher's language.
 
-Usage: couch_i18n_d2d.py <path-to-d2d>
+Usage: couch_i18n_d2d.py <path-to-d2d> [640x480]
 
 For each of en, de, fr, es, zh-Hans and ru as the launcher's language
 (WARPZONE_SETTINGS "language"), offline in its own WARPZONE_HOME: d2d shows
 that language, the co-op lobby with a second pad joined, then in the game the
 warp menu and its Game mode page, each screenshotted (WZ_SHOTS, else a temp
 dir); the drawn text must differ between languages (it is drawn, not empty).
-"auto" with LANG=de_DE.UTF-8 (the system's) is German too. Skips without the MPQs.
+"auto" with LANG=de_DE.UTF-8 (the system's) is German too. With 640x480, the same in
+game.exe's smaller in-game screen (`resolution = 0`), where the player tiles are narrowest.
+Skips without the MPQs.
 """
 import atexit, hashlib, json, os, platform, socket, struct, subprocess, sys, tempfile, time
 
@@ -21,6 +23,7 @@ if not os.path.exists(os.path.join(data, "d2data.mpq")):
 shots = os.environ.get("WZ_SHOTS") or tempfile.mkdtemp(prefix="d2d_i18n_shots_")
 os.makedirs(shots, exist_ok=True)
 patch = os.environ.get("D2_PATCH_INSTALLER")
+small = sys.argv[2:] == ["640x480"]
 proc, sock_path = None, os.path.join(tempfile.gettempdir(), f"d2d_i18n_{os.getpid()}.sock")
 
 EXPECT = {   # the warp menu's Players title, and player-seat for seat 2
@@ -79,6 +82,7 @@ def run(lang, system_lang=None):
         write_hero(os.path.join(user, "save"), name, cls)
     with open(os.path.join(user, "d2d.cfg"), "w") as f:
         f.write(f"patch = {patch}\n" if patch and os.path.exists(patch) else "")
+        if small: f.write("resolution = 0\n")
     wz_home = os.path.join(home, "warpzone")
     os.makedirs(wz_home)
     settings = os.path.join(wz_home, "settings.json")
@@ -109,7 +113,7 @@ def run(lang, system_lang=None):
         proc.wait(timeout=30)
     def shot(name):
         frames(3)
-        path = os.path.join(shots, f"i18n_{tag}_{name}.png")
+        path = os.path.join(shots, f"i18n_{tag}{'_640' if small else ''}_{name}.png")
         cmd("screenshot " + path)
         return path
 
